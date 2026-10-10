@@ -187,6 +187,7 @@ async function broadcastSettingsUpdate() {
   // noticeable broadcast latency; allSettled tolerates tabs without a content
   // script (chrome:// URLs etc.) the same way the old per-tab catch did.
   const sends = [];
+  const detailByHost = new Map();
   for (const tab of tabs) {
     if (!tab.id || !tab.url) continue;
     // PERF-11 — skip discarded tabs: they have no live content script, so the
@@ -195,7 +196,12 @@ async function broadcastSettingsUpdate() {
     if (!/^https?:/.test(tab.url)) continue;
     let hostname = '';
     try { hostname = new URL(tab.url).hostname; } catch (e) { continue; }
-    const detail = buildContentDetailFromCache(hostname, settings, killerMap);
+    // PERF-02 — many tabs on one host share the same detail; build it once.
+    let detail = detailByHost.get(hostname);
+    if (!detail) {
+      detail = buildContentDetailFromCache(hostname, settings, killerMap);
+      detailByHost.set(hostname, detail);
+    }
     // BUG-14 — restrict to the top-level frame (frameId 0). chrome.tabs.sendMessage
     // with no frameId delivers to every frame in the tab, so a `detail` computed
     // from the top-level tab.url would overwrite a cross-origin iframe's own
@@ -353,8 +359,11 @@ function validateSettings(raw) {
     const sites = Object.create(null);
     for (const [k, v] of Object.entries(raw.potatoSites)) {
       if (Object.keys(sites).length >= MAX_POTATO_SITES) break;
-      if (isValidInitiatorDomain(k) && v && typeof v === 'object' && !Array.isArray(v)) {
-        sites[k] = { js: !!v.js, img: !!v.img };
+      // LOGIC-02 — store keys normalized (lowercase, no www.) so they match the
+      // normalized lookups in setPotatoSite instead of creating a duplicate entry.
+      const key = normalizeHost(k);
+      if (isValidInitiatorDomain(key) && v && typeof v === 'object' && !Array.isArray(v)) {
+        sites[key] = { js: !!v.js, img: !!v.img };
       }
     }
     out.potatoSites = sites;
@@ -400,7 +409,7 @@ async function rehydrateTabLastActive() {
       const tabId = Number(k);
       if (Number.isFinite(tabId) && tabId >= 0) tabLastActive.set(tabId, v);
     }
-  } catch (e) {}
+  } catch (e) { console.warn('[Potatofy] rehydrateTabLastActive failed:', e); }
 }
 
 let persistTabTimer = null;
@@ -438,7 +447,7 @@ async function persistTabLastActive() {
   try {
     await chrome.storage.session.set({ tabLastActive: obj });
     tabLastActiveDirty = false; // only clear after the write succeeds
-  } catch (e) {}
+  } catch (e) { console.warn('[Potatofy] persistTabLastActive failed:', e); }
 }
 
 // ---------- Stats ----------
@@ -457,7 +466,7 @@ async function rehydrateStatsHot() {
         }
       }
     }
-  } catch (e) {}
+  } catch (e) { console.warn('[Potatofy] rehydrateStatsHot failed:', e); }
   statsHotRehydrated = true;
 }
 
@@ -478,9 +487,22 @@ async function bufferIncrement(patch) {
     statsHot[k] = Math.min((statsHot[k] || 0) + v, MAX_COUNTER_VALUE);
     any = true;
   }
-  if (any) {
-    try { await chrome.storage.session.set({ statsHot }); } catch (e) {}
-  }
+  if (any) scheduleStatsHotPersist();
+}
+
+// PERF-01 — coalesce the statsHot → storage.session mirror instead of writing on
+// every increment (many tabs → many LevelDB writes/sec on a Pi SD card). The
+// in-memory statsHot stays authoritative; a pending setTimeout keeps the SW
+// alive until it fires (same pattern as schedulePersistTabLastActive), so the
+// mirror still lands before suspension.
+let statsHotPersistTimer = null;
+function scheduleStatsHotPersist() {
+  if (statsHotPersistTimer) return;
+  statsHotPersistTimer = setTimeout(() => {
+    statsHotPersistTimer = null;
+    chrome.storage.session.set({ statsHot })
+      .catch(e => console.warn('[Potatofy] statsHot persist failed:', e));
+  }, 1000);
 }
 
 async function flushStatsHotToLocal() {
@@ -566,7 +588,7 @@ async function rehydrateCalibration() {
         }
       }
     }
-  } catch (e) {}
+  } catch (e) { console.warn('[Potatofy] rehydrateCalibration failed:', e); }
 }
 
 function recordCalibration(data) {
@@ -662,6 +684,18 @@ function gcsRateAllow(tabId) {
   if (entry.count >= GCS_RATE_MAX) return false;
   entry.count++;
   return true;
+}
+
+// MEM-01 — tabs.onRemoved misses tab IDs retired by discard/prerender
+// replacement (tabs.onReplaced), so sweep any entry whose window has expired.
+// An expired entry carries no state the *Allow() functions would use anyway.
+function sweepRateLimitMaps() {
+  const now = Date.now();
+  for (const map of [statsRateByTab, calibRateByTab, gcsRateByTab]) {
+    for (const [tabId, entry] of map) {
+      if (now - entry.windowStart > STATS_RATE_WINDOW_MS) map.delete(tabId);
+    }
+  }
 }
 
 async function getStats() {
@@ -1045,7 +1079,7 @@ async function persistBoostedTabs() {
   try {
     await chrome.storage.session.set({ boostedTabs: obj });
     boostedTabsDirty = false; // only clear after the write succeeds
-  } catch (e) {}
+  } catch (e) { console.warn('[Potatofy] persistBoostedTabs failed:', e); }
 }
 
 async function rehydrateBoostedTabs() {
@@ -1085,7 +1119,7 @@ async function rehydrateBoostedTabs() {
     if (orphanIds.length > 0) {
       await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: orphanIds, addRules: [] });
     }
-  } catch (e) {}
+  } catch (e) { console.warn('[Potatofy] rehydrateBoostedTabs failed:', e); }
 }
 
 async function boostTab(tabId, host) {
@@ -1382,7 +1416,7 @@ async function checkMemoryPressure() {
     if (freeMB < absoluteMB || freePct < pctMin) {
       await discardEligibleTabs({ minIdleMs: PRESSURE_MIN_AGE_MS });
     }
-  } catch (e) {}
+  } catch (e) { console.warn('[Potatofy] checkMemoryPressure failed:', e); }
 }
 
 // ---------- DNR feedback (production-safe via polling) ----------
@@ -1576,7 +1610,10 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   let p;
   if (alarm.name === ALARM_IDLE)             p = checkIdleTabs();
   else if (alarm.name === ALARM_PRESSURE)    p = checkMemoryPressure();
-  else if (alarm.name === ALARM_STATS_FLUSH) p = Promise.all([flushStatsHotToLocal(), flushCalibration()]);
+  else if (alarm.name === ALARM_STATS_FLUSH) {
+    sweepRateLimitMaps();
+    p = Promise.all([flushStatsHotToLocal(), flushCalibration()]);
+  }
   else if (alarm.name === ALARM_DNR_POLL)    p = pollDNRMatches();
   if (p && typeof p.catch === 'function') {
     p.catch(e => console.warn('[Potatofy] alarm', alarm.name, 'failed:', e));

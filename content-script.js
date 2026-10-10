@@ -70,7 +70,12 @@
   // combinator, comma, whitespace, or end of string). A `*` immediately
   // qualified by `.`,`#`,`:`, or `[` (e.g. `div > *[data-ad]`) narrows the
   // match and is left to the other checks (BARE_ATTR_RE etc.) to validate.
-  const UNIVERSAL_COMBINATOR_RE = /(?:^|[>+~\s])\s*\*(?:[\s>+~,]|$)/;
+  // CSS-01 — `(` / `)` count as boundaries too, so a bare `*` inside a
+  // functional pseudo (`div:has(*)`, `a:is(> *)`) is rejected as well.
+  const UNIVERSAL_COMBINATOR_RE = /(?:^|[>+~\s(])\s*\*(?:[\s>+~,)]|$)/;
+  // CSS-01 — namespace selectors (`*|*`, `svg|*`). A `|` not followed by `=`
+  // can only be a namespace separator (`[attr|=val]` is the one legit use).
+  const NAMESPACE_RE = /\|(?!=)/;
   // Selectors where body/html/head/:root is the SOLE TARGET being qualified
   // (e.g. `body`, `body.ad-banner`, `html:not(...)`) — these select
   // essentially the entire page. A selector that uses one of these tokens as
@@ -458,6 +463,7 @@
       // SEC-1 (c): universal selector as an unqualified combinator target
       // (`div > *`, `ul *`) — a qualified one (`div > *[data-ad]`) is safe.
       if (UNIVERSAL_COMBINATOR_RE.test(stripped)) return false;
+      if (NAMESPACE_RE.test(stripped)) return false;
       // SEC-1 (d): body/html/head/:root as the sole target (`body`,
       // `body.ad-banner`) — used as a descendant root (`body .ad-container`)
       // is left alone.
@@ -753,7 +759,10 @@
   // since startObserver only re-fires on a visibility change or settings update.
   // A higher ceiling keeps the observer alive long enough to catch deferred
   // content while still releasing it on genuinely static pages.
-  const OBSERVER_DISCONNECT_AFTER = 600; // ~5 min of idle ticks
+  // Counts consecutive observer CALLBACKS with no relevant element/attribute
+  // change (e.g. text-only churn), not time — a page with no mutations at all
+  // never fires a callback and so keeps its observer.
+  const OBSERVER_DISCONNECT_AFTER = 600;
 
   // H-3 — `snap` is a snapshot of the relevant feature flags captured at
   // MutationObserver-callback time and passed straight into processMutations
