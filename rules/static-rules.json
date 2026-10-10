@@ -45,7 +45,8 @@
         "browser-intake-datadoghq.com",
         "cloudflareinsights.com"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"],
+      "domainType": "thirdParty"
     }
   },
   {
@@ -60,7 +61,6 @@
         "adservice.google.com",
         "adsystem.amazon.com",
         "amazon-adsystem.com",
-        "connect.facebook.net",
         "ads.facebook.com",
         "an.facebook.com",
         "ads.youtube.com",
@@ -97,7 +97,8 @@
         "doubleverify.com",
         "btttag.com"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"],
+      "domainType": "thirdParty"
     }
   },
   {
@@ -106,13 +107,11 @@
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
-        "graph.facebook.com",
         "platform.twitter.com",
         "syndication.twitter.com",
         "platform.linkedin.com",
         "platform.instagram.com",
         "platform.tumblr.com",
-        "apis.google.com",
         "platform.reddit.com",
         "embed.reddit.com",
         "assets.pinterest.com",
@@ -132,7 +131,8 @@
         "links.services.disqus.com",
         "referrer.disqus.com"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame"],
+      "domainType": "thirdParty"
     }
   },
   {
@@ -160,7 +160,8 @@
         "static.zoominfo.com",
         "ws.zoominfo.com"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"],
+      "domainType": "thirdParty"
     }
   },
   {
@@ -184,7 +185,8 @@
         "kameleoon.eu",
         "monetate.net"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"],
+      "domainType": "thirdParty"
     }
   },
   {
@@ -217,7 +219,8 @@
         "ipv6.tapad.com",
         "px.tapad.com"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"],
+      "domainType": "thirdParty"
     }
   },
   {
@@ -241,7 +244,67 @@
         "customer.io",
         "klaviyo.com"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"],
+      "domainType": "thirdParty"
+    }
+  },
+  {
+    "id": 8,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||connect.facebook.net/*/fbevents.js",
+      "resourceTypes": ["script"],
+      "domainType": "thirdParty"
+    }
+  },
+  {
+    "id": 9,
+    "priority": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||connect.facebook.net/signals/",
+      "resourceTypes": ["script", "xmlhttprequest"],
+      "domainType": "thirdParty"
+    }
+  },
+  {
+    "id": 10,
+    "priority": 2,
+    "action": {
+      "type": "redirect",
+      "redirect": { "extensionPath": "/surrogates/google-tag.js" }
+    },
+    "condition": {
+      "urlFilter": "||googletagmanager.com/gtm.js",
+      "resourceTypes": ["script"],
+      "domainType": "thirdParty"
+    }
+  },
+  {
+    "id": 11,
+    "priority": 2,
+    "action": {
+      "type": "redirect",
+      "redirect": { "extensionPath": "/surrogates/google-tag.js" }
+    },
+    "condition": {
+      "urlFilter": "||googletagmanager.com/gtag/js",
+      "resourceTypes": ["script"],
+      "domainType": "thirdParty"
+    }
+  },
+  {
+    "id": 12,
+    "priority": 2,
+    "action": {
+      "type": "redirect",
+      "redirect": { "extensionPath": "/surrogates/analytics.js" }
+    },
+    "condition": {
+      "urlFilter": "||google-analytics.com/analytics.js",
+      "resourceTypes": ["script"],
+      "domainType": "thirdParty"
     }
   }
 ]

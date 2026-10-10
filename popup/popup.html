@@ -103,7 +103,7 @@
         <div class="popup-toggle">
           <div class="popup-toggle-text">
             <label for="toggle-throttle">Freeze background JS</label>
-            <p>Stops timers and animations on hidden tabs.</p>
+            <p>Batches hidden-tab timers to once a minute; tabs playing audio are skipped.</p>
           </div>
           <label class="sw-wrap"><input type="checkbox" id="toggle-throttle"><span class="sw"></span></label>
         </div>
@@ -143,7 +143,7 @@
         <div class="popup-toggle">
           <div class="popup-toggle-text">
             <label for="toggle-video">Pause background videos</label>
-            <p>Pauses <code>&lt;video&gt;</code> on hidden tabs.</p>
+            <p>Pauses silent <code>&lt;video&gt;</code> on hidden tabs; audio keeps playing.</p>
           </div>
           <label class="sw-wrap"><input type="checkbox" id="toggle-video"><span class="sw"></span></label>
         </div>

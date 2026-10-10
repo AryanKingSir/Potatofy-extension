@@ -44,7 +44,7 @@ No build step. No `node_modules`. The repo is the extension. Works on Chromium, 
 
 ## Features
 
-All toggles default to **on** after install. Flip any off in the popup, or whitelist a site with one click to suspend everything for that hostname.
+All toggles default to **on** after install except the two 3rd-party blocks and low-quality images. Flip any off in the popup, or whitelist a site with one click to suspend everything for that hostname.
 
 Features are split into two sections in the popup:
 
@@ -52,30 +52,30 @@ Features are split into two sections in the popup:
 
 | Setting | What it does |
 |---|---|
-| Block trackers & ads | Network-layer block of 190 tracker, ad, and font CDN domains. |
-| Auto-suspend idle tabs | Discards tabs after a configurable idle window (1–30 min). Skips pinned, audible, and active tabs. |
-| Memory-pressure auto-discard | If free RAM drops below a threshold (default 500 MB), force-discards idle tabs immediately. |
-| Freeze background JS | Shadows `setTimeout`, `requestAnimationFrame`, `setInterval`, and `requestIdleCallback` on hidden tabs — intervals are paused too, even ones started while visible. Everything resumes on tab focus. |
-| Pause background videos | Pauses `<video>` and drops `preload` when a tab becomes hidden. Restores on tab focus. |
+| Block trackers & ads | Network-layer block of 182 tracker, ad, and font CDN domains. Google Tag Manager / Analytics are swapped for bundled no-op stand-ins so sites waiting on their callbacks still work, and icon fonts (Material Icons/Symbols) are let through. |
+| Auto-suspend idle tabs | Discards tabs after a configurable idle window (1–30 min). Skips pinned, audible, and active tabs, and tabs where you've typed into a form. |
+| Memory-pressure auto-discard | If free RAM drops below a threshold (default 500 MB), discards roughly enough idle tabs to cover the shortfall, least-recently-used first. |
+| Freeze background JS | Shadows `setTimeout`, `requestAnimationFrame`, `setInterval`, and `requestIdleCallback` on hidden tabs and runs due work in one batch per minute — intervals are batched too, even ones started while visible. Tabs that have played audio are exempt. Everything resumes on tab focus. |
+| Pause background videos | Pauses `<video>` and drops `preload` when a tab becomes hidden — videos playing sound are left alone. Restores on tab focus. |
 | Lazy-load images | Adds `loading="lazy"`, `decoding="async"`, and `fetchpriority="low"` to images and iframes. |
 | Kill CSS animations | Site-wide style override collapsing animation and transition durations to near-zero. |
 | Kill autoplay media | Strips `autoplay` from `<video>` and `<audio>` so nothing starts on load. |
 | Strip prefetch hints | Removes `preload`, `prefetch`, `preconnect`, `dns-prefetch`, and `modulepreload` link tags. |
 | Whitelist | Per-hostname opt-out. Open the popup → Whitelist This Site. All features immediately suspended for that domain. |
 
-**Maximum savings** — aggressive, may break some sites (all on by default; whitelist to fix):
+**Maximum savings** — aggressive, may break some sites (site killers and deferred video loading are on by default; the rest are opt-in; whitelist to fix):
 
 | Setting | What it does |
 |---|---|
-| Block 3rd-party scripts | Drops every script not served from the page's own domain at the network layer. Eliminates most trackers, chat widgets, and A/B frameworks. Will break sites that depend on CDN-hosted scripts for core functionality — whitelist those. |
-| Block 3rd-party images | Foreground potato mode: blocks third-party images on all visible tabs. |
-| Site-specific killers | CSS rules that hide DOM bloat per domain: YouTube comments/sidebar, Reddit trending, Twitter trending column, Facebook right rail, Amazon sponsored rows, LinkedIn ads, GitHub promoted content, and more. |
+| Block 3rd-party scripts | Opt-in. Drops every script not served from the page's own domain at the network layer. Eliminates most trackers, chat widgets, and A/B frameworks. Known first-party asset CDNs (github.com → githubassets.com, x.com → twimg.com, …; see `rules/first-party-cdn.json`) are always allowed, but other sites that depend on CDN-hosted scripts will break — whitelist those. |
+| Block 3rd-party images | Opt-in. Foreground potato mode: blocks third-party images on all visible tabs (same first-party CDN allowlist). |
+| Site-specific killers | CSS rules that hide DOM bloat per domain: YouTube comments/recommendations, Reddit trending, Twitter trending, Facebook right rail, Amazon sponsored rows, LinkedIn ads, GitHub promoted content, and more. |
 | Defer video loading | Forces `preload="none"` on all visible videos; restores on first play. |
 | Low-quality images | Strips `srcset` and `sizes` so the browser uses the smallest available source. Opt-in, off by default. |
 | Per-site JS / image kill | "Kill JS here" and "Kill images here" buttons in the popup block all scripts or images permanently for the current domain via `contentSettings`. |
 | Boost this tab | Temporary tab-scoped aggressive block (scripts + images + media) on the current tab only. Clears on navigation. |
 
-> **Heads-up:** The Maximum savings features are on by default and significantly reduce resource usage, but some sites that rely on 3rd-party scripts for core functionality (certain payment flows, login buttons, embedded players) will need to be whitelisted.
+> **Heads-up:** The 3rd-party script/image blocks are off by default. They significantly reduce resource usage, but some sites that rely on 3rd-party scripts for core functionality (certain payment flows, login buttons, embedded players) will need to be whitelisted when they're on.
 
 The popup also has a **"Discard idle tabs now"** button for when RAM is tight right now.
 
@@ -85,7 +85,7 @@ The popup also has a **"Discard idle tabs now"** button for when RAM is tight ri
 
 The popup shows estimated RAM, bandwidth, and CPU saved. These are heuristic estimates per event (tuned in `STATS_WEIGHTS` in `lib/stats-weights.js`), not kernel-level measurements. They are meant to show direction and relative impact, not lab precision.
 
-Settings sync via `chrome.storage.sync` (opt-in, off by default); counters live in `chrome.storage.local`. Session counters reset on browser startup; lifetime counters persist until you reset them.
+Settings sync via `chrome.storage.sync` (opt-in, off by default; turning it off on a device clears the synced copy); counters live in `chrome.storage.local`. Session counters reset on browser startup; lifetime counters persist until you reset them.
 
 ---
 
@@ -97,7 +97,7 @@ Settings sync via `chrome.storage.sync` (opt-in, off by default); counters live 
 | `storage` | Persist settings (`local`) and stats (`local`). Optionally mirror feature toggles to `sync` if the user opts in. |
 | `alarms` | Periodic checks for idle-tab suspension (1 min), memory pressure (1 min), stats flush (1 min), and DNR polling (1 min). |
 | `contentSettings` | Per-site JavaScript and image blocking for the "Kill JS here" / "Kill images here" popup buttons. No other content setting is touched. |
-| `declarativeNetRequest` | Static block rules (trackers, ads, font CDNs) and dynamic whitelist allow-rules. All rules ship in the extension — no remote fetch. |
+| `declarativeNetRequest` | Static block rules (trackers, ads, font CDNs), first-party CDN allow rules, redirects of Google Tag Manager / Analytics to bundled no-op stand-ins (`surrogates/`, exposed as `web_accessible_resources` so the redirect can load them), and dynamic whitelist allow-rules. All rules ship in the extension — no remote fetch. |
 | `declarativeNetRequestFeedback` | Polls `getMatchedRules()` once per minute to count blocked requests for popup statistics. Only rule IDs and timestamps are read — no request URLs or page content. |
 | `system.memory` | Reads free RAM every 1 min for the memory-pressure auto-discard path. Not stored or transmitted. |
 | `windows` | Iterates open windows when discarding idle tabs to correctly skip the active tab in each window. |

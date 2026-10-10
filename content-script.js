@@ -59,7 +59,7 @@
   //       rejected by checking for `*` after any combinator, and for `body`/
   //       `html` as a leading combinator target.
   //
-  // All 43 existing site-killers.json selectors (valued attribute selectors,
+  // All 37 existing site-killers.json selectors (valued attribute selectors,
   // custom element names, class/id selectors) pass these filters unchanged.
   const BROAD_SELECTOR_RE = /^(\[[^\]=~|^$*]*\]|\*\s*[\[:>+~ ]|:(?:root|nth-child|nth-of-type|not|is|where)\b)/i;
   // Bare attribute-presence ANYWHERE in the selector (tag-prefixed or not):
@@ -117,6 +117,15 @@
     if (!n) return;
     if (!IS_TOP_FRAME) return; // dedupe across same-origin iframes
     statBuffer[key] = (statBuffer[key] || 0) + n;
+    scheduleStatFlush();
+  }
+
+  function hasPendingStats() {
+    for (const k of Object.keys(statBuffer)) if (statBuffer[k] > 0) return true;
+    return false;
+  }
+
+  function scheduleStatFlush() {
     if (statFlushTimer) return;
     statFlushTimer = _setTimeout(() => {
       const patch = {};
@@ -130,9 +139,21 @@
       // the SW was unreachable, instead of letting it ride to the next flush.
       // The guard stays held (statFlushTimer non-null) until the send settles
       // so a slow send can't overlap with a second flush reading stale counts.
-      chrome.runtime.sendMessage({ type: 'STATS_INCREMENT', patch }).then(() => {
-        for (const k of Object.keys(patch)) statBuffer[k] -= patch[k];
-      }).catch(() => {}).finally(() => { statFlushTimer = null; });
+      // Subtract at send time (re-adding on failure) rather than on success:
+      // a pagehide while this send is in flight would otherwise re-send the
+      // same counts (double-count), and the late subtraction would then drive
+      // the buffer negative.
+      for (const k of Object.keys(patch)) statBuffer[k] -= patch[k];
+      chrome.runtime.sendMessage({ type: 'STATS_INCREMENT', patch }).catch(() => {
+        for (const k of Object.keys(patch)) statBuffer[k] = (statBuffer[k] || 0) + patch[k];
+      }).finally(() => {
+        statFlushTimer = null;
+        // Counts reported while this send was in flight (reportStat saw the guard
+        // held and returned) or re-added after a failed send would otherwise sit
+        // until the next stat or pagehide. Stop once the extension context is
+        // gone (extension reloaded) so a dead runtime isn't retried forever.
+        if (chrome.runtime && chrome.runtime.id && hasPendingStats()) scheduleStatFlush();
+      });
     }, 1000);
   }
 
@@ -151,6 +172,18 @@
     if (Object.keys(patch).length === 0) return;
     chrome.runtime.sendMessage({ type: 'STATS_INCREMENT', patch }).catch(() => {});
   });
+
+  // ---------- Unsaved-input tracking (M1) ----------
+  // Tell the service worker, once per document, that the user has typed into
+  // this page (any frame) so idle/pressure discarding skips the tab — a forced
+  // chrome.tabs.discard would throw that input away. Only trusted (user) input
+  // events count. Cleared by the SW when the tab navigates.
+  let formDirtyReported = false;
+  document.addEventListener('input', (e) => {
+    if (formDirtyReported || !e.isTrusted) return;
+    formDirtyReported = true;
+    chrome.runtime.sendMessage({ type: 'FORM_DIRTY' }).catch(() => { formDirtyReported = false; });
+  }, true);
 
   // ---------- Feature gates ----------
   // anyFeatureEnabled() covers ALL content-layer features. Used by applyAll()
@@ -185,6 +218,11 @@
   // The MAIN snippet reads document.visibilityState itself and owns the
   // queue/drain logic, so there is no throttle state to manage here.
   const THROTTLE_MSG_TAG = '__ptfy_thr';
+  // H2 — set once the tab has played audio during this document's life (sticky:
+  // a call or music player goes quiet between sounds, and its timers must keep
+  // running through the silence). Sent as `exempt` so the MAIN-world throttle
+  // leaves the page's timers alone.
+  let tabAudible = false;
   function postThrottleState() {
     try {
       // location.origin is the literal string "null" in sandboxed iframes
@@ -194,17 +232,19 @@
       // signal. The payload carries no sensitive data, so '*' is safe here.
       let origin = location.origin;
       if (!origin || origin === 'null' || origin.indexOf('file://') === 0) origin = '*';
-      window.postMessage({ __ptfy: THROTTLE_MSG_TAG, jsThrottleEnabled: settings.jsThrottleEnabled }, origin);
+      window.postMessage({ __ptfy: THROTTLE_MSG_TAG, jsThrottleEnabled: settings.jsThrottleEnabled, exempt: tabAudible }, origin);
     } catch (e) {}
   }
 
   function handleVisibilityChange() {
     // Throttle is owned by main-throttle.js (it has its own visibilitychange
     // listener); nothing to do for it here.
-    if (settings.videoPauseEnabled) {
-      if (isHidden()) pauseAllVideos(document);
-      else restoreVideoPlayability(document);
-    }
+    withScanCache(() => {
+      if (settings.videoPauseEnabled) {
+        if (isHidden()) pauseAllVideos(document);
+        else restoreVideoPlayability(document);
+      }
+    });
     if (!isHidden() && anyContentFeatureEnabled()) startObserver();
   }
 
@@ -260,6 +300,14 @@
       // consistent: once we've stashed the preload, the element is "handled".
       if (pausePreloadedVideos.has(el)) return false;
       const wasPlaying = !el.paused && !el.ended;
+      // Leave a video that is audibly playing alone (e.g. music on YouTube in a
+      // background tab) — pausing it silently stopped what the user was
+      // listening to. webkitAudioDecodedByteCount (Chrome) tells a sound-less
+      // video apart from one with an audio track; undefined = assume audible.
+      if (wasPlaying && !el.muted && el.volume > 0 &&
+          !(el.webkitAudioDecodedByteCount === 0)) {
+        return false;
+      }
       stashOriginalPreload(el);
       pausePreloadedVideos.add(el);
       if (wasPlaying) {
@@ -469,19 +517,19 @@
       // is left alone.
       if (BLOCKED_LEADING_RE.test(stripped)) return false;
       // PERF-08 — validate selector SYNTAX without traversing the DOM.
-      // CSS.supports('selector(...)') uses the CSS parser only (no querySelector
-      // walk), so a long site-killers list doesn't trigger N full-document scans
-      // at startup. Fall back to querySelector if CSS.supports is unavailable.
+      // querySelector on an EMPTY fragment runs the real selector parser (throws
+      // on invalid syntax) with nothing to match against. L11 — this replaced
+      // CSS.supports('selector(' + s + ')'), where a selector containing ')'
+      // could close the selector() early and smuggle in extra conditions.
       try {
-        if (window.CSS && typeof CSS.supports === 'function') {
-          return CSS.supports('selector(' + s + ')');
-        }
-        document.querySelector(s);
+        document.createDocumentFragment().querySelector(s);
         return true;
       } catch (e) { return false; }
     });
     if (selectors.length === 0) return false;
-    const css = selectors.join(',\n') + ' { display: none !important; }';
+    // One rule per selector: in a single comma-joined rule, any one selector
+    // the browser rejects invalidates the whole rule and every killer with it.
+    const css = selectors.map(sel => sel + ' { display: none !important; }').join('\n');
 
     // Already injected with the exact same rules — nothing to do.
     if (siteKillerStyleEl && siteKillerStyleEl.textContent === css) return false;
@@ -523,29 +571,51 @@
   // Plain querySelectorAll never crosses shadow boundaries, so elements
   // inside a custom element's shadow root (video players, ad widgets built
   // as web components) were invisible to every content-layer feature. This
-  // walks the light DOM and recurses into any shadowRoot it finds.
+  // collects matches in the light DOM and recurses into every open shadowRoot.
   // Scope: covers the initial full-document pass and newly-added subtrees
   // seen by the MutationObserver. Content added LATER inside an
   // already-processed shadow root (after its host was already walked) isn't
   // separately re-observed — a narrower, lower-risk trade than wiring up a
   // dedicated MutationObserver per shadow root.
-  function deepQueryAll(root, selector, out) {
-    out = out || [];
-    if (!root || !root.children) return out;
-    // Iterative (explicit stack) instead of recursive: recursion depth here
-    // tracked DOM nesting depth 1:1 with no cap, so a pathologically deep
-    // tree (tens of thousands of nested elements) could exhaust the JS call
-    // stack. The stack array lives on the heap and has no such limit.
-    const stack = [{ children: root.children, i: 0 }];
-    while (stack.length) {
-      const frame = stack[stack.length - 1];
-      if (frame.i >= frame.children.length) { stack.pop(); continue; }
-      const el = frame.children[frame.i++];
-      if (typeof el.matches === 'function' && el.matches(selector)) out.push(el);
-      if (el.children && el.children.length) stack.push({ children: el.children, i: 0 });
-      if (el.shadowRoot) stack.push({ children: el.shadowRoot.children, i: 0 });
+  //
+  // L10 — the old version walked every element in JS calling el.matches(), and
+  // applyAll() ran it ~6 times per settings change (once per feature), which is
+  // slow on large pages on a Pi. Now one collection pass per root uses native
+  // querySelectorAll for every element any feature cares about (SCAN_SELECTOR),
+  // and within a withScanCache() pass the result is reused, so each feature only
+  // filters a short list. Every selector passed to deepQueryAll MUST be a subset
+  // of SCAN_SELECTOR. Recursion depth is shadow-root nesting depth, not DOM depth.
+  const SCAN_SELECTOR = 'img, iframe, source, link[rel], video, audio';
+  let scanCache = null; // Map<root, Element[]>, only alive during withScanCache()
+
+  function collectDeep(root, out) {
+    if (!root || typeof root.querySelectorAll !== 'function') return out;
+    for (const el of root.querySelectorAll(SCAN_SELECTOR)) out.push(el);
+    for (const el of root.querySelectorAll('*')) {
+      if (el.shadowRoot) collectDeep(el.shadowRoot, out);
     }
     return out;
+  }
+
+  function deepQueryAll(root, selector) {
+    if (!root) return [];
+    let all = scanCache ? scanCache.get(root) : null;
+    if (!all) {
+      all = collectDeep(root, []);
+      // An added subtree whose root is itself a shadow host (the observer passes
+      // such nodes in) — its own shadow root isn't a descendant, so add it.
+      if (root.shadowRoot) collectDeep(root.shadowRoot, all);
+      if (scanCache) scanCache.set(root, all);
+    }
+    return all.filter(el => el.matches(selector));
+  }
+
+  // Runs fn with a per-pass scan cache. The DOM can change between passes, so
+  // the cache never outlives one synchronous call.
+  function withScanCache(fn) {
+    if (scanCache) return fn(); // already inside a pass
+    scanCache = new Map();
+    try { return fn(); } finally { scanCache = null; }
   }
 
   // ---------- Image lite (B1: restore srcset on toggle-off) ----------
@@ -890,7 +960,7 @@
         videoPreloadNoneEnabled: settings.videoPreloadNoneEnabled,
         autoplayKillEnabled:     settings.autoplayKillEnabled
       };
-      processMutations(mutations, snap);
+      withScanCache(() => processMutations(mutations, snap));
     });
     observer.observe(target, {
       childList: true,
@@ -931,11 +1001,15 @@
     // Keep main-throttle.js (MAIN world) in sync with the current setting on
     // every settings change, including the teardown path below.
     postThrottleState();
+    withScanCache(applyAllFeatures);
+  }
 
+  function applyAllFeatures() {
     if (!anyFeatureEnabled()) {
       restoreImageQuality();
       restoreImageLazyAttrs();
       restoreVideoPlayability(document);
+      restoreVideoPreloadNone(document);
       removeAnimationKill();
       removeSiteKillers();
       stopObserver();
@@ -983,6 +1057,7 @@
       settings[k] = !!detail[k];
     }
     settings.siteKillers = Array.isArray(detail.siteKillers) ? detail.siteKillers : [];
+    if (detail.tabAudible) tabAudible = true;
   }
 
   // ---------- chrome.runtime channel (1.1.2 — replaces CustomEvent bus) ----------
@@ -994,16 +1069,25 @@
   // live settings.
   let pendingInitRequest = true;
 
+  // Each request is numbered so an older reply that resolves after a newer
+  // request (e.g. init's request racing a sub-frame refresh) is discarded.
+  let settingsRequestSeq = 0;
+  async function requestSettings(stillWanted) {
+    const seq = ++settingsRequestSeq;
+    const reply = await chrome.runtime.sendMessage({
+      type: 'GET_CONTENT_SETTINGS',
+      host: location.hostname
+    });
+    if (seq !== settingsRequestSeq || !stillWanted()) return;
+    if (reply && reply.ok && reply.detail) {
+      ingestDetail(reply.detail);
+      applyAll();
+    }
+  }
+
   async function init() {
     try {
-      const reply = await chrome.runtime.sendMessage({
-        type: 'GET_CONTENT_SETTINGS',
-        host: location.hostname
-      });
-      if (reply && reply.ok && reply.detail && pendingInitRequest) {
-        ingestDetail(reply.detail);
-        applyAll();
-      }
+      await requestSettings(() => pendingInitRequest);
     } catch (e) {
       // SW unreachable (e.g. install/uninstall race). Page runs with defaults.
     } finally {
@@ -1012,7 +1096,23 @@
   }
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (!msg || msg.type !== 'POTATOFY_SETTINGS_UPDATE') return;
+    if (!msg) return;
+    // The SW pushes a full detail only to the top frame (it's computed from the
+    // tab URL). Sub-frames get this ping instead and re-request their own
+    // frame-host-scoped settings, so a whitelist/toggle change reaches iframes
+    // without a reload.
+    if (msg.type === 'POTATOFY_AUDIBLE') {
+      if (!tabAudible) { tabAudible = true; postThrottleState(); }
+      return;
+    }
+    if (msg.type === 'POTATOFY_SETTINGS_REFRESH') {
+      if (!IS_TOP_FRAME) {
+        pendingInitRequest = false;
+        requestSettings(() => true).catch(() => {});
+      }
+      return;
+    }
+    if (msg.type !== 'POTATOFY_SETTINGS_UPDATE') return;
     if (!msg.detail) return;
     pendingInitRequest = false;
     ingestDetail(msg.detail);
@@ -1042,6 +1142,15 @@
   // every page asset would otherwise be sampled as a "tracker" and skew the
   // tracker median, so tracker classification is skipped there.
   const PAGE_IS_TRACKER_HOST = TRACKER_HOST_RE.test(location.hostname);
+  // L12 — script/image samples value BLOCKED 3rd-party resources, so sample only
+  // 3rd-party ones. First-party assets (usually the bulk of what loads, and the
+  // only ones whose size cross-origin timing exposes without Timing-Allow-Origin)
+  // otherwise dominated the median. The site is approximated as the last two
+  // host labels — coarse for e.g. .co.uk, which only means fewer samples.
+  const PAGE_SITE = location.hostname.split('.').slice(-2).join('.');
+  function isThirdPartyHost(h) {
+    return !!PAGE_SITE && h !== PAGE_SITE && !h.endsWith('.' + PAGE_SITE);
+  }
 
   function initResourceObserver() {
     if (typeof PerformanceObserver === 'undefined') return;
@@ -1070,9 +1179,9 @@
           } else if (FONT_EXT_RE.test(pathname) || FONT_HOST_RE.test(hostname)) {
             if (resourceStats.fonts.length < 500) resourceStats.fonts.push(size);
           } else if (SCRIPT_EXT_RE.test(pathname)) {
-            if (resourceStats.scripts.length < 500) resourceStats.scripts.push(size);
+            if (isThirdPartyHost(hostname) && resourceStats.scripts.length < 500) resourceStats.scripts.push(size);
           } else if (IMAGE_EXT_RE.test(pathname)) {
-            if (resourceStats.images.length < 500) resourceStats.images.push(size);
+            if (isThirdPartyHost(hostname) && resourceStats.images.length < 500) resourceStats.images.push(size);
           }
         }
       });

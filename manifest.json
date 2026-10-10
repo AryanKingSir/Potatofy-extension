@@ -51,9 +51,20 @@
         "id": "font-blocking-rules",
         "enabled": true,
         "path": "rules/font-rules.json"
+      },
+      {
+        "id": "first-party-cdn-rules",
+        "enabled": true,
+        "path": "rules/first-party-cdn.json"
       }
     ]
   },
+  "web_accessible_resources": [
+    {
+      "resources": ["surrogates/*.js"],
+      "matches": ["<all_urls>"]
+    }
+  ],
   "action": {
     "default_popup": "popup/popup.html",
     "default_icon": {

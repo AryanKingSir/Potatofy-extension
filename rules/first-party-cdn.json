@@ -1,0 +1,322 @@
+[
+  {
+    "id": 1,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["github.com"],
+      "requestDomains": ["githubassets.com", "githubusercontent.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["x.com", "twitter.com"],
+      "requestDomains": ["twimg.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 3,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["reddit.com"],
+      "requestDomains": ["redditstatic.com", "redditmedia.com", "redd.it"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 4,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["youtube.com"],
+      "requestDomains": ["ytimg.com", "ggpht.com", "googlevideo.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 5,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["amazon.com", "amazon.co.uk", "amazon.de", "amazon.fr", "amazon.it", "amazon.es", "amazon.ca", "amazon.in", "amazon.co.jp", "amazon.com.au", "amazon.com.br", "amazon.com.mx", "amazon.nl", "imdb.com"],
+      "requestDomains": ["media-amazon.com", "ssl-images-amazon.com", "images-amazon.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 6,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["wikipedia.org", "wiktionary.org", "wikidata.org"],
+      "requestDomains": ["wikimedia.org"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 7,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["stackoverflow.com", "stackexchange.com", "serverfault.com", "superuser.com", "askubuntu.com", "mathoverflow.net"],
+      "requestDomains": ["sstatic.net", "imgur.com", "gravatar.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 8,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["facebook.com", "messenger.com", "instagram.com"],
+      "requestDomains": ["fbcdn.net", "cdninstagram.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 9,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["google.com"],
+      "requestDomains": ["gstatic.com", "googleusercontent.com", "ggpht.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 10,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["linkedin.com"],
+      "requestDomains": ["licdn.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 11,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["pinterest.com"],
+      "requestDomains": ["pinimg.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 12,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["netflix.com"],
+      "requestDomains": ["nflxext.com", "nflximg.net", "nflxso.net", "nflxvideo.net"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 13,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["twitch.tv"],
+      "requestDomains": ["jtvnw.net"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 14,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["yahoo.com"],
+      "requestDomains": ["yimg.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 15,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["ebay.com"],
+      "requestDomains": ["ebaystatic.com", "ebayimg.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 16,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["tiktok.com"],
+      "requestDomains": ["tiktokcdn.com", "tiktokcdn-us.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 17,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["discord.com"],
+      "requestDomains": ["discordapp.com", "discordapp.net"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 18,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["spotify.com"],
+      "requestDomains": ["scdn.co", "spotifycdn.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 19,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["bbc.com", "bbc.co.uk"],
+      "requestDomains": ["bbci.co.uk"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 20,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["nytimes.com"],
+      "requestDomains": ["nyt.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 21,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["theguardian.com"],
+      "requestDomains": ["guim.co.uk"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 22,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["dropbox.com"],
+      "requestDomains": ["dropboxstatic.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 23,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["slack.com"],
+      "requestDomains": ["slack-edge.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 24,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["paypal.com"],
+      "requestDomains": ["paypalobjects.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 25,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["airbnb.com"],
+      "requestDomains": ["muscache.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 26,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["booking.com"],
+      "requestDomains": ["bstatic.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 27,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["walmart.com"],
+      "requestDomains": ["walmartimages.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 28,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["etsy.com"],
+      "requestDomains": ["etsystatic.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 29,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["quora.com"],
+      "requestDomains": ["quoracdn.net"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 30,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["vimeo.com"],
+      "requestDomains": ["vimeocdn.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 31,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["soundcloud.com"],
+      "requestDomains": ["sndcdn.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 32,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["steampowered.com", "steamcommunity.com"],
+      "requestDomains": ["steamstatic.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  }
+]

@@ -136,7 +136,13 @@ function showToast(msg) {
 }
 
 async function pushSettings() {
-  const reply = await chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: currentSettings });
+  // potatoSites is omitted (undefined is dropped from the message) — the SW
+  // keeps its stored per-site map, which only TOGGLE_POTATO_SITE changes. A
+  // stale copy here would otherwise overwrite a just-made Kill JS/images change.
+  const reply = await chrome.runtime.sendMessage({
+    type: 'UPDATE_SETTINGS',
+    settings: { ...currentSettings, potatoSites: undefined }
+  });
   // ok:true means the settings were saved; rulesOk:false means the SW couldn't
   // apply some blocking rules. Callers must NOT roll back in that case.
   if (reply && reply.ok && reply.rulesOk === false) {
@@ -244,6 +250,13 @@ function renderWhitelistButton() {
   els.killImgBtn.textContent = potato.img ? 'Restore images here' : 'Kill images here';
   els.killJsBtn.classList.toggle('active', !!potato.js);
   els.killImgBtn.classList.toggle('active', !!potato.img);
+  // A whitelisted site is exempt from potato mode (the SW skips it when applying
+  // the blocks), so the buttons would report success and change nothing.
+  const exemptTitle = isWl ? 'Whitelisted sites are exempt from potato mode' : '';
+  els.killJsBtn.disabled = isWl;
+  els.killImgBtn.disabled = isWl;
+  els.killJsBtn.title = exemptTitle;
+  els.killImgBtn.title = exemptTitle;
 }
 
 // ---------- Section meta (X/Y on count per accordion section) ----------
@@ -320,7 +333,8 @@ function renderPotatoList() {
     btn.title = `Clear potato mode for ${host}`;
     btn.addEventListener('click', async () => {
       try {
-        await chrome.runtime.sendMessage({ type: 'TOGGLE_POTATO_SITE', host, js: false, img: false });
+        const reply = await chrome.runtime.sendMessage({ type: 'TOGGLE_POTATO_SITE', host, js: false, img: false });
+        if (!reply || !reply.ok) throw new Error('save failed');
         await loadSettings();
         renderAll();
       } catch (e) {
@@ -642,10 +656,12 @@ function bindSiteActions() {
       else sites[currentHostname] = next;
       currentSettings.potatoSites = sites;
       renderAll();
+      // contentSettings only apply to the next page load.
+      showToast('Saved — reload the page to apply');
     } catch (e) {
       showToast('Failed to save — please try again');
     } finally {
-      els.killJsBtn.disabled = false;
+      els.killJsBtn.disabled = isHostWhitelisted(currentHostname, currentSettings.whitelist);
     }
   });
 
@@ -665,10 +681,12 @@ function bindSiteActions() {
       else sites[currentHostname] = next;
       currentSettings.potatoSites = sites;
       renderAll();
+      // contentSettings only apply to the next page load.
+      showToast('Saved — reload the page to apply');
     } catch (e) {
       showToast('Failed to save — please try again');
     } finally {
-      els.killImgBtn.disabled = false;
+      els.killImgBtn.disabled = isHostWhitelisted(currentHostname, currentSettings.whitelist);
     }
   });
 }
@@ -678,7 +696,8 @@ function bindStatsControls() {
   els.statsReset.addEventListener('click', async () => {
     const scope = els.statsScope.value || 'session';
     try {
-      await chrome.runtime.sendMessage({ type: 'RESET_STATS', scope });
+      const reply = await chrome.runtime.sendMessage({ type: 'RESET_STATS', scope });
+      if (!reply || !reply.ok) throw new Error('reset failed');
       refreshStats();
     } catch (e) {
       showToast('Failed to save — please try again');

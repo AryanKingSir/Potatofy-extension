@@ -28,10 +28,10 @@ const STATS_RATE_WINDOW_MS = 10_000;
 const STATS_RATE_MAX = 500;
 const statsRateByTab = new Map(); // tabId -> { windowStart, count }
 const calibRateByTab = new Map(); // tabId -> { windowStart, count } — separate budget for calibration/heap
-const gcsRateByTab = new Map();   // tabId -> { windowStart, count } — GET_CONTENT_SETTINGS only,
+const gcsRateByFrame = new Map(); // "tabId:frameId" -> { windowStart, count } — GET_CONTENT_SETTINGS only,
                                    // so a calibration-heavy page can't exhaust the shared calibration
                                    // budget and starve feature initialization for the rest of the window
-const GCS_RATE_MAX = 10; // should only fire once per page load; 10 gives generous headroom
+const GCS_RATE_MAX = 10; // per frame: should only fire once per frame load; 10 gives generous headroom
 
 const BOOLEAN_SETTING_KEYS = [
   'blockingEnabled', 'tabSuspendEnabled', 'jsThrottleEnabled',
@@ -68,11 +68,19 @@ const ALARM_DNR_POLL     = 'potatofy-dnr-poll';
 
 const STATIC_RULESET_ID = 'static-blocking-rules';
 const FONT_RULESET_ID   = 'font-blocking-rules';
+// Always-on allow rules for sites' own asset CDNs (github.com → githubassets.com
+// etc.) so the 3rd-party blocks don't break them. Never toggled by
+// reconcileStaticRulesets and never counted as a block.
+const FIRST_PARTY_CDN_RULESET_ID = 'first-party-cdn-rules';
+// Font-ruleset IDs from here up are icon-font ALLOW rules (Material Icons etc.),
+// not blocks — classifyMatch must not count them as blockedFonts.
+const FONT_ALLOW_RULE_MIN_ID = 110;
 
 // Dynamic rule ID partitioning. Each range is owned by exactly one sync
 // function, which only removes IDs from its own range — so concurrent
 // installs can't wipe each other.
 const DYNAMIC_RULE_WHITELIST_BASE = 10000; // 10000-10199 — whitelist allow rules
+const DYNAMIC_RULE_WHITELIST_FRAME_BASE = 10200; // 10200-10399 — whitelist allowAllRequests rules
 const DYNAMIC_RULE_3P_SCRIPT_ID   = 20000; // single 3rd-party script block
 const DYNAMIC_RULE_3P_IMAGE_ID    = 20001; // single 3rd-party image block (foreground potato)
 // N-2 — BOOST_RULE_BASE MUST stay divisible by 3. classifyMatch() decodes the
@@ -147,8 +155,13 @@ const CONTENT_DETAIL_BOOL_KEYS = [
   'videoPauseEnabled', 'videoPreloadNoneEnabled', 'siteKillersEnabled'
 ];
 
-function buildContentDetailFromCache(hostname, settings, killerMap) {
-  const whitelisted = isHostWhitelisted(hostname, settings.whitelist);
+// `topHostname` is the tab's top-level host. A frame is treated as whitelisted
+// when EITHER its own host or the page embedding it is whitelisted — otherwise an
+// embedded player/payment iframe (or an about:blank ad frame, whose host is '')
+// on a whitelisted site still got every content feature applied.
+function buildContentDetailFromCache(hostname, settings, killerMap, topHostname) {
+  const whitelisted = isHostWhitelisted(hostname, settings.whitelist) ||
+    (!!topHostname && isHostWhitelisted(topHostname, settings.whitelist));
   const siteKillers = (settings.siteKillersEnabled && !whitelisted)
     ? killersForHost(hostname, killerMap)
     : [];
@@ -159,10 +172,10 @@ function buildContentDetailFromCache(hostname, settings, killerMap) {
   return detail;
 }
 
-async function buildContentDetail(hostname) {
+async function buildContentDetail(hostname, topHostname) {
   const settings = await getSettings();
   const killerMap = await getSiteKillers();
-  return buildContentDetailFromCache(hostname, settings, killerMap);
+  return buildContentDetailFromCache(hostname, settings, killerMap, topHostname);
 }
 
 // Broadcast settings update to every content script in every tab. Used by the
@@ -208,6 +221,11 @@ async function broadcastSettingsUpdate() {
     // correctly host-scoped settings (set via GET_CONTENT_SETTINGS at frame init)
     // with the wrong domain's whitelist/killer state.
     sends.push(chrome.tabs.sendMessage(tab.id, { type: 'POTATOFY_SETTINGS_UPDATE', detail }, { frameId: 0 }));
+    // Sub-frames can't use the top-frame detail, so ping every frame and let
+    // each sub-frame re-request its own host-scoped settings (the top frame
+    // ignores this ping). Without it, whitelisting or toggling never reached
+    // iframes until the page was reloaded.
+    sends.push(chrome.tabs.sendMessage(tab.id, { type: 'POTATOFY_SETTINGS_REFRESH' }));
   }
   await Promise.allSettled(sends);
 }
@@ -244,6 +262,9 @@ async function getSettings() {
 // setPotatoSite) can do its read, mutation, and this write inside ONE lock
 // acquisition without deadlocking on a re-entrant nested withLock('settings').
 async function saveSettingsLocked(settings) {
+  // Read the previous value first so the sync purge below only runs when the
+  // user actually turns cloud sync OFF on this device (see the else branch).
+  const { settings: prevSettings } = await chrome.storage.local.get('settings');
   await chrome.storage.local.set({ settings });
   if (settings.useCloudSync) {
     // Privacy default: ship only feature toggles + numeric thresholds. The
@@ -276,9 +297,13 @@ async function saveSettingsLocked(settings) {
     } catch (e) {
       console.warn('[Potatofy] cloud sync write failed:', e && e.message ? e.message : e);
     }
-  } else {
-    // useCloudSync off entirely — wipe the sync area so nothing lives on
+  } else if (prevSettings && prevSettings.useCloudSync) {
+    // useCloudSync just turned off — wipe the sync area so nothing lives on
     // Google's servers. Opting out IS the consent; no confirmation prompt.
+    // Only on the on→off transition: chrome.storage.sync is shared by every
+    // device on the profile, so clearing it on every save of a device that
+    // simply never enabled sync (the default) wiped the copy another device
+    // had opted into.
     try { await chrome.storage.sync.clear(); } catch (e) {}
   }
 }
@@ -296,20 +321,16 @@ async function migrateLegacySync() {
   try {
     const sync = await chrome.storage.sync.get('settings');
     if (sync.settings) {
+      // Import as a starting point, with cloud sync off on this device until the
+      // user opts in here too. The sync copy is left alone: it belongs to the
+      // device(s) that opted in (it's shared across the profile), and deleting
+      // it here silently destroyed their backup. Host data only exists in it if
+      // that device opted into syncHostsToCloud; turning sync off there purges it.
       const validated = validateSettings({ ...sync.settings, useCloudSync: false });
       await chrome.storage.local.set({ settings: validated });
-      // 1.1.3 — purge the sync copy after migration so a third device cannot
-      // pick it up. If the user wanted cloud sync, they will opt in again
-      // on the new device and saveSettings will rewrite the sync payload.
-      // Independent try/catch: a `remove` failure must not be treated the
-      // same as "nothing to migrate" — fall through to the outer catch's
-      // sync.clear() so stale host data can't linger either way.
-      try { await chrome.storage.sync.remove('settings'); } catch (e) {
-        try { await chrome.storage.sync.clear(); } catch (e2) {}
-      }
     }
   } catch (e) {
-    try { await chrome.storage.sync.clear(); } catch (e2) {}
+    console.warn('[Potatofy] migrateLegacySync failed:', e && e.message ? e.message : e);
   }
 }
 
@@ -329,9 +350,15 @@ function validateSettings(raw) {
   const pressureN = Number(raw.memoryPressureThresholdMB);
   if (ALLOWED_PRESSURE_MB.includes(pressureN)) out.memoryPressureThresholdMB = pressureN;
   if (Array.isArray(raw.whitelist)) {
-    out.whitelist = raw.whitelist
-      .filter(h => typeof h === 'string' && isValidInitiatorDomain(h))
-      .slice(0, MAX_WHITELIST);
+    // Store entries normalized (lowercase, trimmed, no www.) and deduped. The
+    // DNR allow-rules use the stored string verbatim, while isHostWhitelisted
+    // normalizes — a raw legacy/synced "WWW.Example.com " made the two disagree
+    // (and DNR rejects uppercase domains outright).
+    const hosts = raw.whitelist
+      .filter(h => typeof h === 'string')
+      .map(normalizeHost)
+      .filter(isValidInitiatorDomain);
+    out.whitelist = [...new Set(hosts)].slice(0, MAX_WHITELIST);
   }
   // 1.1.3 — explicit Object.prototype check guards against prototype-pollution
   // sources that aren't plain literals (Proxy, Object.create(null), modified
@@ -444,6 +471,37 @@ async function persistTabLastActive() {
   } catch (e) { console.warn('[Potatofy] persistTabLastActive failed:', e); }
 }
 
+// ---------- Unsaved-edit tabs (M1) ----------
+// Tabs where the user has typed into a form field / editor since the page
+// loaded (reported once per document by the content script via FORM_DIRTY).
+// chrome.tabs.discard force-discards and would throw that input away, unlike
+// Chrome's own discarder, so these tabs are skipped. Cleared when the tab
+// navigates (status 'loading') or closes. Mirrored to session storage because
+// the worker's memory doesn't survive suspension.
+const dirtyTabs = new Set();
+
+async function rehydrateDirtyTabs() {
+  try {
+    const s = await chrome.storage.session.get('dirtyTabs');
+    dirtyTabs.clear();
+    for (const id of (Array.isArray(s.dirtyTabs) ? s.dirtyTabs : [])) {
+      if (Number.isInteger(id) && id >= 0) dirtyTabs.add(id);
+    }
+  } catch (e) { console.warn('[Potatofy] rehydrateDirtyTabs failed:', e); }
+}
+
+function persistDirtyTabs() {
+  chrome.storage.session.set({ dirtyTabs: [...dirtyTabs] })
+    .catch(e => console.warn('[Potatofy] persistDirtyTabs failed:', e));
+}
+
+function setTabDirty(tabId, dirty) {
+  if (typeof tabId !== 'number') return;
+  if (dirty ? dirtyTabs.has(tabId) : !dirtyTabs.has(tabId)) return;
+  if (dirty) dirtyTabs.add(tabId); else dirtyTabs.delete(tabId);
+  persistDirtyTabs();
+}
+
 // ---------- Stats ----------
 
 const statsHot = { ...EMPTY_COUNTERS };
@@ -451,7 +509,7 @@ let statsHotRehydrated = false;
 
 async function rehydrateStatsHot() {
   try {
-    const s = await chrome.storage.session.get('statsHot');
+    const s = await chrome.storage.session.get(['statsHot', 'statsPendingFlush']);
     if (s.statsHot) {
       for (const k of Object.keys(s.statsHot)) {
         if (k in EMPTY_COUNTERS) {
@@ -459,6 +517,24 @@ async function rehydrateStatsHot() {
           statsHot[k] = Number.isFinite(v) ? v : 0;
         }
       }
+    }
+    // A flush was in flight when the worker died (see flushStatsHotToLocal).
+    // Its amounts were already subtracted from the mirrored statsHot; if the
+    // stats write never landed (stored flushSeq != the marker's), put them back
+    // so they aren't lost — and if it did land, don't re-add (no double count).
+    const p = s.statsPendingFlush;
+    if (p && p.flushed && typeof p.flushed === 'object') {
+      const { stats } = await chrome.storage.local.get('stats');
+      if (!stats || stats.flushSeq !== p.seq) {
+        for (const k of Object.keys(p.flushed)) {
+          const v = p.flushed[k];
+          if (k in EMPTY_COUNTERS && Number.isFinite(v) && v > 0) {
+            statsHot[k] = Math.min((statsHot[k] || 0) + v, MAX_COUNTER_VALUE);
+          }
+        }
+      }
+      await chrome.storage.session.set({ statsHot });
+      await chrome.storage.session.remove('statsPendingFlush');
     }
   } catch (e) { console.warn('[Potatofy] rehydrateStatsHot failed:', e); }
   statsHotRehydrated = true;
@@ -513,9 +589,8 @@ async function flushStatsHotToLocal() {
     };
     if (!s.session) s.session = { ...EMPTY_COUNTERS, since: now };
     if (!s.lifetime) s.lifetime = { ...EMPTY_COUNTERS, since: now };
-    // Accumulate into a temp object first and only zero statsHot AFTER the
-    // storage.local.set below succeeds — otherwise a write failure (e.g.
-    // quota exhaustion) silently drops the increments for good.
+    // Accumulate into a temp object; the amounts are subtracted from statsHot
+    // before the write and added back if it fails (quota exhaustion etc.).
     const flushed = {};
     for (const k of Object.keys(statsHot)) {
       const v = statsHot[k];
@@ -528,19 +603,42 @@ async function flushStatsHotToLocal() {
       s.lifetime[k] = Math.min((s.lifetime[k] || 0) + v, MAX_COUNTER_VALUE);
       flushed[k] = v;
     }
+    // Crash safety: the session mirror of statsHot and the stats write live in
+    // different storage areas, so a worker killed between the two writes used to
+    // re-flush the same amounts on the next wake (double count). Subtract the
+    // flushed amounts up front — so every later mirror write is already net of
+    // them — and leave a marker tagged with this flush's sequence number;
+    // rehydrateStatsHot() compares it against the stored flushSeq to tell whether
+    // the stats write landed. Subtracting (not zeroing) keeps any concurrent
+    // bufferIncrement() that lands during the awaits below.
+    const seq = (Number(s.flushSeq) || 0) + 1;
+    s.flushSeq = seq;
+    for (const k of Object.keys(flushed)) statsHot[k] = Math.max(0, (statsHot[k] || 0) - flushed[k]);
+    const addBack = () => {
+      for (const k of Object.keys(flushed)) {
+        statsHot[k] = Math.min((statsHot[k] || 0) + flushed[k], MAX_COUNTER_VALUE);
+      }
+    };
+    try {
+      await chrome.storage.session.set({ statsHot, statsPendingFlush: { seq, flushed } });
+    } catch (e) {
+      addBack();
+      console.warn('[Potatofy] stats flush marker write failed:', e && e.message ? e.message : e);
+      return;
+    }
     try {
       await chrome.storage.local.set({ stats: s });
     } catch (e) {
       // 1.1.3 — surface quota-exhaustion failures instead of swallowing.
       console.warn('[Potatofy] stats flush failed:', e && e.message ? e.message : e);
+      addBack();
+      try {
+        await chrome.storage.session.set({ statsHot });
+        await chrome.storage.session.remove('statsPendingFlush');
+      } catch (e2) {}
       return;
     }
-    // Subtract exactly what was just persisted rather than zeroing outright —
-    // bufferIncrement() isn't gated by this lock and can add to statsHot[k]
-    // during the storage.local.set await above; an unconditional zero would
-    // wipe out that concurrent increment without it ever being written.
-    for (const k of Object.keys(flushed)) statsHot[k] = Math.max(0, (statsHot[k] || 0) - flushed[k]);
-    try { await chrome.storage.session.set({ statsHot }); } catch (e) {}
+    try { await chrome.storage.session.remove('statsPendingFlush'); } catch (e) {}
     updateBadge();
   });
 }
@@ -675,12 +773,12 @@ function calibrationRateAllow(tabId) {
 // budget and starve GET_CONTENT_SETTINGS, blocking feature initialization for the
 // rest of the window). It should only fire once per page load, so the budget is
 // deliberately much smaller.
-function gcsRateAllow(tabId) {
-  if (tabId == null) return true;
+function gcsRateAllow(frameKey) {
+  if (frameKey == null) return true;
   const now = Date.now();
-  const entry = gcsRateByTab.get(tabId);
+  const entry = gcsRateByFrame.get(frameKey);
   if (!entry || now - entry.windowStart > STATS_RATE_WINDOW_MS) {
-    gcsRateByTab.set(tabId, { windowStart: now, count: 1 });
+    gcsRateByFrame.set(frameKey, { windowStart: now, count: 1 });
     return true;
   }
   if (entry.count >= GCS_RATE_MAX) return false;
@@ -693,7 +791,7 @@ function gcsRateAllow(tabId) {
 // An expired entry carries no state the *Allow() functions would use anyway.
 function sweepRateLimitMaps() {
   const now = Date.now();
-  for (const map of [statsRateByTab, calibRateByTab, gcsRateByTab]) {
+  for (const map of [statsRateByTab, calibRateByTab, gcsRateByFrame]) {
     for (const [tabId, entry] of map) {
       if (now - entry.windowStart > STATS_RATE_WINDOW_MS) map.delete(tabId);
     }
@@ -730,11 +828,16 @@ async function resetStatsScope(scope) {
 
 // ---------- Badge ----------
 
-let badgeUpdateScheduled = false;
+let badgeUpdateRunning = false;
+let badgeUpdateQueued = false;
 
 function updateBadge() {
-  if (badgeUpdateScheduled) return;
-  badgeUpdateScheduled = true;
+  // One update at a time so overlapping calls can't resolve out of order — but
+  // a call that arrives mid-update is queued and re-run afterwards instead of
+  // dropped. Dropping it left the badge showing pre-reset counts after Reset
+  // (the in-flight update had read the stats before the reset write).
+  if (badgeUpdateRunning) { badgeUpdateQueued = true; return; }
+  badgeUpdateRunning = true;
   Promise.resolve().then(async () => {
     try {
       const stats = await getStats();
@@ -749,10 +852,11 @@ function updateBadge() {
       await chrome.action.setBadgeText({ text: total > 0 ? abbreviateCount(total) : '' });
     } catch (e) {
     } finally {
-      // Only clear the debounce flag once the async work (including the
-      // setBadgeText write) has actually finished, so overlapping calls
-      // can't launch parallel updates that resolve out of order.
-      badgeUpdateScheduled = false;
+      badgeUpdateRunning = false;
+      if (badgeUpdateQueued) {
+        badgeUpdateQueued = false;
+        updateBadge();
+      }
     }
   });
 }
@@ -769,26 +873,37 @@ function abbreviateCount(n) {
 
 // ---------- DNR — validation + builders ----------
 
+// Hostname shape: dot-separated labels of [a-z0-9-], no leading/trailing hyphen.
+// Dots optional so single-label local names (localhost) pass too.
+const HOST_LABELS_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
+const IPV4_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+
 function isValidInitiatorDomain(host) {
   if (typeof host !== 'string') return false;
   const h = host.trim().toLowerCase();
   if (!h || h.length > 253) return false;
+  if (h === '::1') return true;
+  // Charset check BEFORE the local-name shortcuts below — those used to accept
+  // anything ending in .local/.lan (spaces, '/', '*'), which then produced
+  // invalid DNR rules and contentSettings patterns.
+  if (!HOST_LABELS_RE.test(h)) return false;
   // QA-14 — accept local development hosts so Raspberry Pi (and other) users can
   // whitelist / manage settings for their own servers. These previously failed
   // the public-domain regex and were silently dropped, so the popup briefly showed
   // them whitelisted and then reverted.
-  if (h === 'localhost' || h === '::1') return true;
+  if (h === 'localhost') return true;
   if (h.endsWith('.local') || h.endsWith('.lan') || h.endsWith('.localhost')) return true;
-  if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true;          // loopback
-  if (/^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h)) return true;           // RFC-1918
-  if (/^192\.168\.\d{1,3}\.\d{1,3}$/.test(h)) return true;             // RFC-1918
-  if (/^172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(h)) return true; // RFC-1918
-  // Public domains: at least one dot + a 2+ char alphanumeric TLD; bare public
-  // IPs rejected. Reject IPs FIRST — a TLD regex that also matched digits
-  // would make the dedicated IP check below unreachable dead code (all IPv4
-  // addresses end in a digit).
-  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h)) return false;
-  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(h)) return false;
+  if (IPV4_RE.test(h)) {
+    const o = h.split('.').map(Number);
+    if (o.some(n => n > 255)) return false;
+    if (o[0] === 127) return true;                                 // loopback
+    if (o[0] === 10) return true;                                  // RFC-1918
+    if (o[0] === 192 && o[1] === 168) return true;                 // RFC-1918
+    if (o[0] === 172 && o[1] >= 16 && o[1] <= 31) return true;     // RFC-1918
+    return false; // bare public IPs rejected
+  }
+  // Public domains: at least one dot + a 2+ char alphanumeric TLD.
+  if (!h.includes('.')) return false;
   // [a-z0-9-]{2,} (not just [a-z]{2,}) so Punycode/IDN TLDs like .xn--p1ai are
   // accepted rather than silently rejected.
   if (!/\.[a-z0-9-]{2,}$/.test(h)) return false;
@@ -824,6 +939,24 @@ function buildWhitelistRule(hostname, id) {
   };
 }
 
+// The initiator-scoped allow rule above only covers requests the whitelisted
+// site itself makes. Requests from inside a cross-origin iframe it embeds
+// (payment widget, video player) have the IFRAME as their initiator, so 3rd-party
+// blocking still hit them. allowAllRequests on the site's own document load
+// exempts every request in that frame tree. It only applies from the next
+// navigation, which is why the initiator rule is kept for immediate effect.
+function buildWhitelistFrameRule(hostname, id) {
+  return {
+    id,
+    priority: 100,
+    action: { type: 'allowAllRequests' },
+    condition: {
+      requestDomains: [hostname],
+      resourceTypes: ['main_frame', 'sub_frame']
+    }
+  };
+}
+
 function buildThirdPartyBlockRule(id, resourceType, excludedInitiatorDomains, tabIds) {
   const condition = {
     resourceTypes: [resourceType],
@@ -848,6 +981,7 @@ function inManagedRange(id) {
   // Boost rules (30000-30099) are NOT managed here — they're tab-scoped and
   // cleaned by separate handlers, so a settings change must not wipe them.
   return (id >= DYNAMIC_RULE_WHITELIST_BASE && id < DYNAMIC_RULE_WHITELIST_BASE + 200) ||
+         (id >= DYNAMIC_RULE_WHITELIST_FRAME_BASE && id < DYNAMIC_RULE_WHITELIST_FRAME_BASE + 200) ||
          id === DYNAMIC_RULE_3P_SCRIPT_ID ||
          id === DYNAMIC_RULE_3P_IMAGE_ID;
 }
@@ -870,7 +1004,8 @@ async function syncDynamicRulesLocked(settings) {
     // must survive a settings update.
     const removeRuleIds = Array.from(new Set(existing.filter(r => inManagedRange(r.id)).map(r => r.id)));
 
-    // Hard cap at MAX_WHITELIST so we never emit IDs outside [10000, 10200).
+    // Hard cap at MAX_WHITELIST so we never emit IDs outside [10000, 10200) /
+    // [10200, 10400) (the initiator-allow and allowAllRequests ranges).
     // Anything past the cap would orphan rules — inManagedRange wouldn't pick
     // them up on the next sync and they'd accumulate until the 5000-rule
     // dynamic budget is exhausted.
@@ -879,6 +1014,7 @@ async function syncDynamicRulesLocked(settings) {
       .filter(isDnrInitiatorDomain)
       .slice(0, MAX_WHITELIST);
     const addRules = valid.map((h, i) => buildWhitelistRule(h, DYNAMIC_RULE_WHITELIST_BASE + i));
+    valid.forEach((h, i) => addRules.push(buildWhitelistFrameRule(h, DYNAMIC_RULE_WHITELIST_FRAME_BASE + i)));
 
     // QUALITY-07 — do NOT pass excludedInitiatorDomains. The priority-100 whitelist
     // allow-rules above already override these priority-50 block rules for
@@ -1273,17 +1409,26 @@ async function maybeClearBoostOnNavigation(tabId, newUrl) {
 
 // ---------- Tab discard ----------
 
-function shouldSkipTabForDiscard(tab, activeTabIdInWindow) {
+function shouldSkipTabForDiscard(tab, activeTabIdInWindow, whitelist) {
   if (tab.active && tab.id === activeTabIdInWindow) return true;
   if (tab.pinned) return true;
   if (tab.discarded) return true;
   if (tab.audible) return true;
+  // Respect a tab the user (chrome://discards) or another extension marked as
+  // not discardable.
+  if (tab.autoDiscardable === false) return true;
+  // M1 — the user typed into this page; discarding would lose that input.
+  if (dirtyTabs.has(tab.id)) return true;
   if (!tab.url) return true;
   if (tab.url.startsWith('chrome://')) return true;
   if (tab.url.startsWith('chrome-extension://')) return true;
   if (tab.url.startsWith('devtools://')) return true;
   if (tab.url.startsWith('about:')) return true;
   if (tab.url.startsWith('file://')) return true;
+  // A whitelisted site opts out of ALL Potatofy features, tab suspension included.
+  try {
+    if (isHostWhitelisted(new URL(tab.url).hostname, whitelist)) return true;
+  } catch (e) {}
   return false;
 }
 
@@ -1292,12 +1437,27 @@ function shouldSkipTabForDiscard(tab, activeTabIdInWindow) {
 // both gather the same candidate tabs and issue overlapping discard calls,
 // double-counting tabsDiscarded/realRamFreed.
 async function discardEligibleTabs(opts) {
+  // DISCARD_NOW reaches here without its own wait — the skip rules need the
+  // rehydrated tabLastActive / dirtyTabs state.
+  await _wakeReady;
   return withLock('discard', () => discardEligibleTabsLocked(opts));
 }
 
-async function discardEligibleTabsLocked({ minIdleMs = 0 } = {}) {
+// `maxCount` (optional) caps how many tabs are discarded, least-recently-active
+// first — the memory-pressure path uses it to free roughly what it needs instead
+// of discarding every eligible tab at once.
+async function discardEligibleTabsLocked({ minIdleMs = 0, maxCount = 0 } = {}) {
   const now = Date.now();
   const windows = await chrome.windows.getAll({ populate: true });
+  const { whitelist } = await getSettings();
+  // When Chrome itself isn't the focused app, no window reports focused:true,
+  // which left the tab the user was just looking at unprotected. Fall back to
+  // the last-focused window so its active tab stays exempt.
+  let lastFocusedId = null;
+  try {
+    const lastFocused = await chrome.windows.getLastFocused();
+    if (lastFocused) lastFocusedId = lastFocused.id;
+  } catch (e) {}
 
   const candidates = [];
   for (const win of windows) {
@@ -1305,24 +1465,27 @@ async function discardEligibleTabsLocked({ minIdleMs = 0 } = {}) {
     // window has its own 'active' tab regardless of window focus, so without this
     // check the active tab of every background/minimized window was permanently
     // protected from discard too.
-    const activeTab = win.focused ? (win.tabs || []).find(t => t.active) : null;
+    const isFrontWindow = win.focused || win.id === lastFocusedId;
+    const activeTab = isFrontWindow ? (win.tabs || []).find(t => t.active) : null;
     const activeId = activeTab ? activeTab.id : -1;
     for (const tab of (win.tabs || [])) {
-      if (shouldSkipTabForDiscard(tab, activeId)) continue;
-      if (minIdleMs > 0) {
-        // QA-01 — fall back to the tab's own lastAccessed (Chrome 121+), then to
-        // `now`, when we have no recorded activity. Tabs that pre-existed this SW
-        // wake or were restored on browser startup have no tabLastActive entry
-        // until session storage repopulates it; the old `|| 0` made (now - 0)
-        // exceed any threshold, so every such tab was discarded on the first idle
-        // check (~1 min after startup), ignoring the user's idle threshold.
-        const lastActive = tabLastActive.get(tab.id) || tab.lastAccessed || now;
-        if (now - lastActive < minIdleMs) continue;
-      }
-      candidates.push(tab.id);
+      if (shouldSkipTabForDiscard(tab, activeId, whitelist)) continue;
+      // QA-01 — fall back to the tab's own lastAccessed (Chrome 121+), then to
+      // `now`, when we have no recorded activity. Tabs that pre-existed this SW
+      // wake or were restored on browser startup have no tabLastActive entry
+      // until session storage repopulates it; the old `|| 0` made (now - 0)
+      // exceed any threshold, so every such tab was discarded on the first idle
+      // check (~1 min after startup), ignoring the user's idle threshold.
+      const lastActive = tabLastActive.get(tab.id) || tab.lastAccessed || now;
+      if (minIdleMs > 0 && now - lastActive < minIdleMs) continue;
+      candidates.push({ id: tab.id, lastActive });
     }
   }
   if (candidates.length === 0) return 0;
+  if (maxCount > 0 && candidates.length > maxCount) {
+    candidates.sort((a, b) => a.lastActive - b.lastActive);
+    candidates.length = maxCount;
+  }
 
   // Measure free memory BEFORE discard
   let memBefore = null;
@@ -1336,7 +1499,7 @@ async function discardEligibleTabsLocked({ minIdleMs = 0 } = {}) {
   }
 
   // Discard tabs
-  const results = await Promise.allSettled(candidates.map(id => chrome.tabs.discard(id)));
+  const results = await Promise.allSettled(candidates.map(c => chrome.tabs.discard(c.id)));
   // L-2 — count only tabs Chrome actually discarded. chrome.tabs.discard
   // fulfills with the updated Tab (discarded:true) on success, but can also
   // fulfill with undefined when Chrome declines to discard — those must not
@@ -1409,18 +1572,21 @@ async function checkMemoryPressure() {
   try {
     const info = await chrome.system.memory.getInfo();
     const freeMB = (info.availableCapacity || 0) / (1024 * 1024);
-    const totalMB = (info.capacity || 0) / (1024 * 1024);
     const absoluteMB = Number(settings.memoryPressureThresholdMB) || 500;
 
-    const cap = await getDeviceCapacityMB();
-    let pctMin;
-    if (cap && cap < 2048)      pctMin = 0.25;
-    else if (cap && cap < 4096) pctMin = 0.20;
-    else                        pctMin = 0.15;
-
-    const freePct = totalMB > 0 ? freeMB / totalMB : 1;
-    if (freeMB < absoluteMB || freePct < pctMin) {
-      await discardEligibleTabs({ minIdleMs: PRESSURE_MIN_AGE_MS });
+    // The user's MB threshold is the only trigger. A former extra
+    // "free < 15-25% of RAM" rule was true almost all the time on 8-16 GB
+    // machines, so tabs idle for 30s were discarded every minute whatever
+    // threshold the user had picked.
+    if (freeMB < absoluteMB) {
+      // L1 — discard only about as many tabs as the deficit calls for (using the
+      // typical-idle-tab estimate), least-recently-used first. Discarding EVERY
+      // tab idle 30s+ each minute meant that on a low-RAM Pi, where free memory
+      // sits below the threshold most of the time, the user's idle threshold was
+      // effectively replaced by 30 seconds.
+      const perTabMB = STATS_WEIGHTS.tabDiscard.ramBytes / (1024 * 1024);
+      const maxCount = Math.max(1, Math.ceil((absoluteMB - freeMB) / perTabMB));
+      await discardEligibleTabs({ minIdleMs: PRESSURE_MIN_AGE_MS, maxCount });
     }
   } catch (e) { console.warn('[Potatofy] checkMemoryPressure failed:', e); }
 }
@@ -1448,7 +1614,10 @@ function classifyMatch(rule) {
     return 'thirdPartyImagesBlocked';           // offset === 0
   }
   if (rule.ruleId >= DYNAMIC_RULE_WHITELIST_BASE && rule.ruleId < DYNAMIC_RULE_3P_SCRIPT_ID) return null;
-  if (rule.rulesetId === FONT_RULESET_ID) return 'blockedFonts';
+  if (rule.rulesetId === FIRST_PARTY_CDN_RULESET_ID) return null;
+  if (rule.rulesetId === FONT_RULESET_ID) {
+    return rule.ruleId >= FONT_ALLOW_RULE_MIN_ID ? null : 'blockedFonts';
+  }
   return 'blockedRequests';
 }
 
@@ -1544,7 +1713,8 @@ async function bootstrap(isStartup) {
   await _wakeReady;
   const settings = await getSettings();
   if (!isStartup) {
-    await saveSettings({ ...DEFAULT_SETTINGS, ...settings });
+    // validateSettings also normalizes legacy whitelist entries (L4).
+    await saveSettings(validateSettings({ ...DEFAULT_SETTINGS, ...settings }));
   }
   // H-5 / M-8 — run the static-ruleset reconcile, dynamic-rule sync, and
   // per-site contentSettings sync under a SINGLE dnr lock acquisition. Splitting
@@ -1585,6 +1755,7 @@ const _wakeReady = (async () => {
   await rehydrateStatsHot();
   await rehydrateBoostedTabs();
   await rehydrateCalibration();
+  await rehydrateDirtyTabs();
 })().catch(e => console.error('[Potatofy] wake-rehydrate failed', e));
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -1620,8 +1791,32 @@ chrome.tabs.onActivated.addListener((activeInfo) => {
   updateTabActivity(activeInfo.tabId);
 });
 
+// tabLastActive is only stamped on tab activation, so the active tab of a window
+// the user just LEFT still carried its (possibly long-ago) activation time and
+// was discarded on the next idle check — even while visible side-by-side.
+// Stamp the previously focused window's active tab at the moment it loses
+// focus. The previous window id lives in session storage because the SW's
+// memory doesn't survive suspension.
+chrome.windows.onFocusChanged.addListener((windowId) => {
+  (async () => {
+    const { focusedWindowId } = await chrome.storage.session.get('focusedWindowId');
+    if (typeof focusedWindowId === 'number' && focusedWindowId !== windowId) {
+      const [prevTab] = await chrome.tabs.query({ active: true, windowId: focusedWindowId });
+      if (prevTab) updateTabActivity(prevTab.id);
+    }
+    // WINDOW_ID_NONE (Chrome lost focus) isn't stored: the last-focused-window
+    // fallback in discardEligibleTabsLocked already protects that window.
+    if (windowId !== chrome.windows.WINDOW_ID_NONE) {
+      await chrome.storage.session.set({ focusedWindowId: windowId });
+    }
+  })().catch(e => console.warn('[Potatofy] onFocusChanged failed:', e));
+});
+
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === 'loading') {
+    // New document — any unsaved-edit flag belonged to the previous page.
+    // After _wakeReady so the wake-time rehydrate can't restore the stale flag.
+    _wakeReady.then(() => setTabDirty(tabId, false));
     // BUG-107 — only treat a load as user activity if the tab is actually
     // focused; otherwise a self-reloading background tab (meta-refresh,
     // polling dashboard) keeps resetting tabLastActive forever and is never
@@ -1629,6 +1824,13 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     chrome.tabs.get(tabId).then(tab => {
       if (tab && tab.active) updateTabActivity(tabId);
     }).catch(e => {});
+  }
+  // H2 — tell every frame the tab is playing audio so the MAIN-world timer
+  // throttle exempts it (calls, music players). The content script keeps the
+  // exemption for the rest of the document's life; GET_CONTENT_SETTINGS covers
+  // frames that load while the tab is already audible.
+  if (changeInfo.audible === true) {
+    chrome.tabs.sendMessage(tabId, { type: 'POTATOFY_AUDIBLE' }).catch(() => {});
   }
   // Auto-clear boost when the user navigates the tab to a different host.
   if (changeInfo.url) {
@@ -1639,6 +1841,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   removeTabActivity(tabId);
+  _wakeReady.then(() => setTabDirty(tabId, false));
   // QA-11 — clearBoostForTab is async; catch so a teardown rejection doesn't
   // become an unhandled promise rejection.
   clearBoostForTab(tabId).catch(e => console.warn('[Potatofy] clearBoostForTab failed:', e));
@@ -1646,7 +1849,9 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   // unbounded across a long session of opening/closing tabs.
   statsRateByTab.delete(tabId);
   calibRateByTab.delete(tabId);
-  gcsRateByTab.delete(tabId);
+  for (const key of gcsRateByFrame.keys()) {
+    if (key.startsWith(tabId + ':')) gcsRateByFrame.delete(key);
+  }
 });
 
 chrome.runtime.onSuspend.addListener(() => {
@@ -1696,8 +1901,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'UPDATE_SETTINGS') {
     (async () => {
       try {
-        const settings = validateSettings(msg.settings || {});
-        await saveSettings(settings);
+        // Read + validate + write under ONE settings lock. The popup omits
+        // potatoSites (it's managed by TOGGLE_POTATO_SITE), so the stored map is
+        // kept — previously the popup's whole, possibly stale, settings object
+        // overwrote a per-site change that landed while this save was in flight.
+        const settings = await withLock('settings', async () => {
+          const raw = { ...(msg.settings || {}) };
+          if (raw.potatoSites === undefined) raw.potatoSites = (await getSettings()).potatoSites;
+          const validated = validateSettings(raw);
+          await saveSettingsLocked(validated);
+          return validated;
+        });
         // H-5 / M-8 — reconcile + dynamic-rule sync + per-site sync under a single
         // dnr lock so concurrent UPDATE_SETTINGS / boost installs can't interleave.
         // BUG-104 — capture each helper's success so a real DNR/contentSettings
@@ -1749,9 +1963,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'GET_STATS') {
     (async () => {
       try {
-        await _wakeReady; // ensure calibHistory is rehydrated before computeCalibration()
-        await flushStatsHotToLocal();
-        const stats = await getStats();
+        await _wakeReady; // ensure calibHistory + statsHot are rehydrated
+        // L9 — no flush here: the popup polls every 3s, and flushing on each poll
+        // meant a storage.local write (SD card on a Pi) every few seconds while it
+        // was open. Overlay the in-memory hot buffer onto the stored totals
+        // instead. Under the stats-flush lock so a flush that has already
+        // subtracted from statsHot but not yet written can't be read half-done.
+        const stats = await withLock('stats-flush', async () => {
+          const st = await getStats();
+          for (const scope of ['session', 'lifetime']) {
+            for (const k of Object.keys(EMPTY_COUNTERS)) {
+              if (statsHot[k]) st[scope][k] = Math.min((st[scope][k] || 0) + statsHot[k], MAX_COUNTER_VALUE);
+            }
+          }
+          return st;
+        });
         const cap = await getDeviceCapacityMB();
         const calibration = computeCalibration();
         sendResponse({
@@ -1882,30 +2108,58 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // whitelist-membership oracle if the surface ever reopens (e.g. a future
   // externally_connectable). Non-tab senders (the popup) legitimately pass msg.host.
   if (msg.type === 'GET_CONTENT_SETTINGS') {
-    // Keep the per-tab rate limit as cheap defense-in-depth so a tight
-    // settings-polling loop can't sustain SW wake pressure on a Raspberry Pi.
+    // Keep the rate limit as cheap defense-in-depth so a tight settings-polling
+    // loop can't sustain SW wake pressure on a Raspberry Pi. Budgeted per FRAME,
+    // not per tab: the content script runs in every frame (all_frames +
+    // match_about_blank) and each sends this once on load, so a per-tab budget
+    // left every frame past the 10th on an iframe-heavy page with no settings.
+    // Keyed by documentId (Chrome 106+) so each new document gets a fresh
+    // budget: the top frame's frameId is always 0, so a tab that reloaded or
+    // redirected 10+ times in 10s used to be refused and ran with every
+    // feature off (L7). frameId remains the fallback.
     const _gcsTabId = sender && sender.tab ? sender.tab.id : null;
-    if (_gcsTabId !== null && !gcsRateAllow(_gcsTabId)) {
+    const _gcsKey = _gcsTabId !== null
+      ? `${_gcsTabId}:${sender.documentId || sender.frameId || 0}`
+      : null;
+    if (_gcsKey !== null && !gcsRateAllow(_gcsKey)) {
       sendResponse({ ok: false });
       return false;
     }
     (async () => {
       let host = '';
+      let topHost = '';
       if (sender && sender.tab != null) {
         if (sender.url) {
           try { host = new URL(sender.url).hostname; } catch (e) {}
+        }
+        // The tab's top-level page decides whitelisting for every frame in it.
+        if (sender.tab.url) {
+          try { topHost = new URL(sender.tab.url).hostname; } catch (e) {}
         }
       } else if (typeof msg.host === 'string') {
         host = msg.host;
       }
       try {
-        const detail = await buildContentDetail(host);
+        const detail = await buildContentDetail(host, topHost);
+        // H2 — frames loading into an already-audible tab start exempt from the
+        // timer throttle (see the onUpdated audible relay).
+        detail.tabAudible = !!(sender && sender.tab && sender.tab.audible);
         sendResponse({ ok: true, detail });
       } catch (e) {
         sendResponse({ ok: false });
       }
     })();
     return true;
+  }
+
+  // M1 — a content script reports that the user edited a form field / editor on
+  // its page. Tab senders only; the tab id comes from the sender, not the message.
+  if (msg.type === 'FORM_DIRTY') {
+    if (sender && sender.tab && typeof sender.tab.id === 'number') {
+      (async () => { await _wakeReady; setTabDirty(sender.tab.id, true); })();
+    }
+    sendResponse({ ok: true });
+    return false;
   }
 
   if (msg.type === 'CALIBRATE_BANDWIDTH') {

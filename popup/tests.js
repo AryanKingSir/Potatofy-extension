@@ -210,8 +210,8 @@ describe('GET_SETTINGS — shape (1.1.0)', () => {
 
 describe('GET_STATS — shape (1.1.0)', () => {
   // Cached per-suite (mirrors GET_SETTINGS above) — each call to the shared
-  // GS() flushes stats to disk, so 10 assertions meant 10 unnecessary
-  // flush-and-read round-trips. Suites that need a FRESH read each time
+  // GS() is a storage read + savings computation, so 10 assertions meant 10
+  // unnecessary round-trips. Suites that need a FRESH read each time
   // (STATS_INCREMENT round-trip, computeSavings) keep calling the shared
   // GS() directly — only this shape-check suite caches.
   let cached = null;
@@ -304,11 +304,14 @@ describe('computeSavings — formula consistency', () => {
 });
 
 describe('STATS_INCREMENT — round-trip', () => {
-  // Snapshot before mutating so we can restore session counters when done.
-  // Running diagnostics resets the current session scope — acceptable since
-  // this suite is dev-only and session stats are ephemeral by design.
-  it('snapshot session before increments', async () => {
-    await GS(); // ensure stats are flushed to local before we begin
+  // Snapshot before mutating so BOTH scopes can be restored when done — the
+  // increments land in lifetime too, and only resetting session used to leave
+  // ~25 fake events in the user's all-time totals on every diagnostics run.
+  // GET_STATS overlays the SW's unflushed hot buffer, so this is the full total.
+  let snapshot = null;
+  it('snapshot stats before increments', async () => {
+    snapshot = (await GS()).stats;
+    expect(!!snapshot).toBeTruthy();
   });
 
   it('blockedRequests propagates', async () => {
@@ -357,8 +360,11 @@ describe('STATS_INCREMENT — round-trip', () => {
     expect(after - before).toBe(0);
   });
 
-  it('reset session counters after increment tests', async () => {
+  it('restore stats after increment tests', async () => {
+    // RESET_STATS flushes the SW's hot buffer (which holds the test increments)
+    // into storage first; then the pre-test snapshot overwrites both scopes.
     await chrome.runtime.sendMessage({ type: 'RESET_STATS', scope: 'session' });
+    if (snapshot) await chrome.storage.local.set({ stats: snapshot });
   });
 });
 

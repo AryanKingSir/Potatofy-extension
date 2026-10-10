@@ -50,7 +50,7 @@
     <h2>Local storage only</h2>
     <p>Potatofy stores five things in <code>chrome.storage.local</code> on your device:</p>
     <ul>
-      <li><strong><code>settings</code></strong> — your feature toggle states and numeric thresholds (e.g. idle timeout, memory pressure level). No browsing history, no URLs, no page content.</li>
+      <li><strong><code>settings</code></strong> — your feature toggle states and numeric thresholds (e.g. idle timeout, memory pressure level), plus the hostnames you add to the whitelist or to per-site potato mode. No browsing history, no full URLs, no page content.</li>
       <li><strong><code>stats</code></strong> — estimated counts of blocked requests, discarded tabs, and similar aggregate numbers used to show you the popup's savings display. These are heuristic estimates, not a log of your activity.</li>
       <li><strong><code>calibrationHistory</code></strong> — a rolling window (up to 100 entries) of median resource sizes observed by the PerformanceObserver on pages you visit, used to calibrate bandwidth-saved estimates. Contains byte sizes only — no URLs, no page content.</li>
       <li><strong><code>calibratedBandwidth</code></strong> — the current aggregate median derived from <code>calibrationHistory</code>, used as a per-category bandwidth weight in the savings display.</li>
@@ -59,7 +59,7 @@
     <p>This data never leaves your device unless you opt into sync (see below).</p>
 
     <h2>Session storage (clears on browser close)</h2>
-    <p>Potatofy also uses <code>chrome.storage.session</code> for temporary operational state that is automatically erased when the browser closes. This includes: tab activity timestamps (used to determine idle time), active boost rules (host name and rule IDs for the current tab), in-progress stats counters (to survive service worker restarts within a session), accordion open/close state (UI preference), the device's RAM capacity (cached to avoid repeated API calls), and a poll-cursor timestamp used by the blocking-rule match counter to avoid re-processing already-counted rule events. None of this data persists across browser restarts.</p>
+    <p>Potatofy also uses <code>chrome.storage.session</code> for temporary operational state that is automatically erased when the browser closes. This includes: tab activity timestamps (used to determine idle time), active boost rules (host name and rule IDs for the current tab), in-progress stats counters (to survive service worker restarts within a session), accordion open/close state (UI preference), the device's RAM capacity (cached to avoid repeated API calls), the ID of the last focused browser window (so its visible tab isn't treated as idle), the IDs of tabs where you've typed into a form (so they aren't suspended and lose your input — no typed content is read or stored), and a poll-cursor timestamp used by the blocking-rule match counter to avoid re-processing already-counted rule events. None of this data persists across browser restarts.</p>
 
     <h2>Optional cloud sync (opt-in, off by default)</h2>
     <p>If you enable <em>Sync settings to Google</em> in the popup, Potatofy mirrors your feature toggle settings to <code>chrome.storage.sync</code>. This uses Chrome's built-in sync infrastructure, which routes through Google's servers under Google's privacy policy. Potatofy does not operate any server; we have no access to this data.</p>
@@ -74,13 +74,13 @@
       <li>Per-site potato-mode settings (per-domain JS/image kill)</li>
     </ul>
     <p>These describe your browsing habits and default to local-only.</p>
-    <p><strong>To opt out:</strong> Toggle <em>Sync settings to Google</em> off in the popup. The extension immediately calls <code>chrome.storage.sync.clear()</code>, purging the synced copy from Google's servers. No data lingers.</p>
+    <p><strong>To opt out:</strong> Toggle <em>Sync settings to Google</em> off in the popup. The extension immediately calls <code>chrome.storage.sync.clear()</code>, purging the synced copy from Google's servers. No data lingers. (A device that never turned sync on leaves the synced copy alone, since Chrome shares it across all your devices.)</p>
 
     <h2>No analytics or telemetry</h2>
     <p>Potatofy contains no analytics library, no crash reporter, no usage telemetry, and no remote logging of any kind. There is no server for us to send data to. You can verify this by reading the source: every network call in the extension is either a Chrome declarativeNetRequest rule (blocking outgoing requests) or a <code>fetch(chrome.runtime.getURL(...))</code> call that reads a file bundled inside the extension itself.</p>
 
     <h2>No remote code</h2>
-    <p>All code and rules ship inside the extension package. The blocking rule lists (<code>rules/static-rules.json</code>, <code>rules/font-rules.json</code>, <code>rules/site-killers.json</code>) are bundled at install time and only updated when you update the extension through the Chrome Web Store. No rules are fetched from the network at runtime.</p>
+    <p>All code and rules ship inside the extension package. The blocking rule lists (<code>rules/static-rules.json</code>, <code>rules/font-rules.json</code>, <code>rules/first-party-cdn.json</code>, <code>rules/site-killers.json</code>) and the no-op Google Tag Manager / Analytics stand-ins (<code>surrogates/</code>) are bundled at install time and only updated when you update the extension through the Chrome Web Store. No rules are fetched from the network at runtime.</p>
 
     <h2>Permissions and what they access</h2>
     <p>The extension requests several Chrome permissions. Here is exactly what each one reads or writes:</p>
@@ -89,7 +89,7 @@
       <li><code>storage</code> — reads and writes your settings and stats counters as described above.</li>
       <li><code>alarms</code> — sets recurring timers for idle checks and stats flushes. No data is involved.</li>
       <li><code>contentSettings</code> — writes per-site JavaScript and image blocking settings when you use "Kill JS here" or "Kill images here". Only the specific domain you request is affected.</li>
-      <li><code>declarativeNetRequest</code> — applies static and dynamic network blocking rules. No request content or URLs are read by the extension; the browser engine handles matching internally.</li>
+      <li><code>declarativeNetRequest</code> — applies static and dynamic network blocking rules, and redirects Google Tag Manager / Analytics script requests to the bundled no-op stand-ins (which is why those two small files are web-accessible). No request content or URLs are read by the extension; the browser engine handles matching internally.</li>
       <li><code>declarativeNetRequestFeedback</code> — polls <code>getMatchedRules()</code> once per minute to count how many rules fired. Only rule IDs and timestamps are returned — no request URLs, no page content.</li>
       <li><code>system.memory</code> — reads the device's total and available RAM. The total capacity is cached in <code>chrome.storage.session</code> (cleared when the browser closes) to avoid repeated system calls; free RAM readings are transient and never stored.</li>
       <li><code>windows</code> — iterates open browser windows to find the active tab in each window before discarding idle ones.</li>

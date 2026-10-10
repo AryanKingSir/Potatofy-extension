@@ -24,13 +24,16 @@
       // label to "Copied" instead of the real original text — stuck until reload.
       if (copyBtn.classList.contains("copied")) return;
       const text = cloneCmd.textContent.trim();
+      let copied = false;
       try {
         await navigator.clipboard.writeText(text);
+        copied = true;
       } catch {
-        // execCommand('copy') is deprecated; clipboard API unavailable in this context — silent no-op.
+        // execCommand('copy') is deprecated; clipboard API unavailable in this
+        // context — say so instead of falsely reporting "Copied".
       }
       const old = copyBtn.textContent;
-      copyBtn.textContent = "Copied";
+      copyBtn.textContent = copied ? "Copied" : "Copy failed";
       copyBtn.classList.add("copied");
       setTimeout(() => {
         copyBtn.textContent = old;
