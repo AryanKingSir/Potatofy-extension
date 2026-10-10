@@ -37,6 +37,7 @@
   const _mapKeys    = Map.prototype.keys;
   const _mapEntries = Map.prototype.entries;
   const _arrayFrom  = Array.from;
+  const _reflectApply = Reflect.apply;
   const _hasOwnProperty = Object.prototype.hasOwnProperty;
   function mapSet(m, k, v) { return _mapSet.call(m, k, v); }
   function mapGet(m, k) { return _mapGet.call(m, k); }
@@ -129,13 +130,14 @@
                       // clearTimeout(String(id)) still finds the entry
                       // instead of silently falling through to the native
                       // no-op (BUG-71)
-    if (mapDelete(pendingTimers, id)) return;
+    if (mapDelete(pendingTimers, id)) { maybeReleaseCancelOverrides(); return; }
     if (mapHas(rescheduledTimers, id)) {
       _clearTimeout(mapGet(rescheduledTimers, id));
       mapDelete(rescheduledTimers, id);
+      maybeReleaseCancelOverrides();
       return;
     }
-    return _clearTimeout(id);
+    return forwardCancel(savedClearTimeout, _clearTimeout, id);
   }
 
   function shadowedRequestAnimationFrame(cb) {
@@ -154,13 +156,14 @@
   function shadowedCancelAnimationFrame(id) {
     id = Number(id); // see shadowedClearTimeout — coerce so a stringified id
                       // still matches the numeric Map key (BUG-71)
-    if (mapDelete(pendingRaf, id)) return;
+    if (mapDelete(pendingRaf, id)) { maybeReleaseCancelOverrides(); return; }
     if (mapHas(rescheduledRaf, id)) {
       _cancelAnimationFrame(mapGet(rescheduledRaf, id));
       mapDelete(rescheduledRaf, id);
+      maybeReleaseCancelOverrides();
       return;
     }
-    _cancelAnimationFrame(id);
+    forwardCancel(savedCAF, _cancelAnimationFrame, id);
   }
 
   function drainPendingTimers() {
@@ -181,6 +184,7 @@
       // real time instead of bursting it all in one synchronous loop.
       const nativeId = _setTimeout(() => {
         mapDelete(rescheduledTimers, id);
+        maybeReleaseCancelOverrides();
         try {
           // Native setTimeout guarantees `this === window` inside the
           // callback; a bare `fn(...args)` call under 'use strict' would
@@ -206,6 +210,7 @@
       try {
         const nativeId = _requestAnimationFrame((ts) => {
           mapDelete(rescheduledRaf, id);
+          maybeReleaseCancelOverrides();
           cb(ts); // let errors surface natively — don't swallow them here
         });
         mapSet(rescheduledRaf, id, nativeId);
@@ -239,13 +244,14 @@
   }
 
   function shadowedCancelIdleCallback(id) {
-    if (mapDelete(pendingIdleCallbacks, id)) return;
+    if (mapDelete(pendingIdleCallbacks, id)) { maybeReleaseCancelOverrides(); return; }
     if (mapHas(rescheduledIdleCallbacks, id)) {
       _cancelIdleCallback(mapGet(rescheduledIdleCallbacks, id));
       mapDelete(rescheduledIdleCallbacks, id);
+      maybeReleaseCancelOverrides();
       return;
     }
-    return _cancelIdleCallback(id);
+    return forwardCancel(savedCIC, _cancelIdleCallback, id);
   }
 
   function drainPendingIdleCallbacks() {
@@ -256,6 +262,7 @@
       try {
         const nativeId = _requestIdleCallback((deadline) => {
           mapDelete(rescheduledIdleCallbacks, id);
+          maybeReleaseCancelOverrides();
           cb(deadline);
         }, opts);
         mapSet(rescheduledIdleCallbacks, id, nativeId);
@@ -315,14 +322,15 @@
   }
 
   function shadowedClearInterval(id) {
-    if (mapDelete(pendingIntervals, id)) return;
+    if (mapDelete(pendingIntervals, id)) { maybeReleaseCancelOverrides(); return; }
     if (mapHas(activeIntervals, id)) {
       const entry = mapGet(activeIntervals, id);
       if (entry.nativeId !== null) _clearInterval(entry.nativeId);
       mapDelete(activeIntervals, id);
+      maybeReleaseCancelOverrides();
       return;
     }
-    return _clearInterval(id);
+    return forwardCancel(savedClearInterval, _clearInterval, id);
   }
 
   function drainPendingIntervals() {
@@ -409,75 +417,145 @@
   // necessarily the bare native. Saved on install, restored on remove, so a
   // library wrapper installed while the tab was visible survives a
   // hide→throttle→refocus cycle instead of being silently discarded.
-  let savedSetTimeout, savedClearTimeout, savedRAF, savedCAF, savedRIC, savedCIC;
+  let savedSetTimeout, savedRAF, savedRIC;
 
   function installOverrides() {
     if (active) return;
     active = true;
     savedSetTimeout   = window.setTimeout;
-    savedClearTimeout = window.clearTimeout;
     savedRAF          = window.requestAnimationFrame;
-    savedCAF          = window.cancelAnimationFrame;
-    savedRIC           = window.requestIdleCallback;
-    savedCIC            = window.cancelIdleCallback;
+    savedRIC          = window.requestIdleCallback;
     window.setTimeout            = shadowedSetTimeout;
-    window.clearTimeout          = shadowedClearTimeout;
     window.requestAnimationFrame = shadowedRequestAnimationFrame;
-    window.cancelAnimationFrame  = shadowedCancelAnimationFrame;
     window.requestIdleCallback   = shadowedRequestIdleCallback;
-    window.cancelIdleCallback    = shadowedCancelIdleCallback;
   }
 
   function removeOverrides() {
     if (!active) return;
     active = false;
     window.setTimeout            = savedSetTimeout;
-    window.clearTimeout          = savedClearTimeout;
     window.requestAnimationFrame = savedRAF;
-    window.cancelAnimationFrame  = savedCAF;
     window.requestIdleCallback   = savedRIC;
-    window.cancelIdleCallback    = savedCIC;
   }
 
-  // setInterval/clearInterval have a DIFFERENT install lifecycle than the
-  // group above: an already-running interval can only be paused/resumed (see
-  // activeIntervals) if shadowedSetInterval/shadowedClearInterval are already
-  // installed at the moment the page CREATES it — which may be while the tab
-  // is still visible (installOverrides() above only installs while hidden).
-  // So these two are installed/removed whenever jsThrottleEnabled changes,
-  // independent of visibility, while setTimeout/rAF/idle-callback keep the
-  // hidden-only gating (they don't need pause/resume — a one-shot timer or
-  // frame callback just runs to completion, or gets queued, same as before).
+  // The CANCEL side (clearTimeout / cancelAnimationFrame / cancelIdleCallback /
+  // clearInterval) has its own lifecycle. Queued work drains onto NEW native
+  // ids while the page still holds our synthetic ids, so the page's cancel call
+  // must reach our shadow even after the tab is visible again (or throttling
+  // was turned off) — restoring the native cancel functions at that point made
+  // clearTimeout(syntheticId) a silent no-op and the "cancelled" callback ran
+  // anyway. So these install whenever throttling is on and stay installed until
+  // no synthetic/remapped id is outstanding.
+  let cancelOverridesActive = false;
+  let savedClearTimeout, savedCAF, savedCIC, savedClearInterval;
+
+  function installCancelOverrides() {
+    if (cancelOverridesActive) return;
+    cancelOverridesActive = true;
+    savedClearTimeout  = window.clearTimeout;
+    savedCAF           = window.cancelAnimationFrame;
+    savedCIC           = window.cancelIdleCallback;
+    savedClearInterval = window.clearInterval;
+    window.clearTimeout         = shadowedClearTimeout;
+    window.cancelAnimationFrame = shadowedCancelAnimationFrame;
+    window.cancelIdleCallback   = shadowedCancelIdleCallback;
+    window.clearInterval        = shadowedClearInterval;
+  }
+
+  function removeCancelOverrides() {
+    if (!cancelOverridesActive) return;
+    cancelOverridesActive = false;
+    window.clearTimeout         = savedClearTimeout;
+    window.cancelAnimationFrame = savedCAF;
+    window.cancelIdleCallback   = savedCIC;
+    window.clearInterval        = savedClearInterval;
+  }
+
+  // Ids we don't own go to whatever cancel function was installed before us
+  // (possibly a library wrapper such as Zone.js, which must see the call to
+  // keep its own bookkeeping), falling back to the native one. The re-entrancy
+  // guard stops a wrapper that itself delegates back to our shadow from looping.
+  let inForwardCancel = false;
+  function forwardCancel(saved, native, id) {
+    if (saved && !inForwardCancel) {
+      inForwardCancel = true;
+      try { return _reflectApply(saved, window, [id]); } finally { inForwardCancel = false; }
+    }
+    return native(id);
+  }
+
+  // An interval is "remapped" when the id the page holds differs from its live
+  // native id (drained from pendingIntervals, or paused+resumed) — only our
+  // clearInterval shadow can stop it. A paused one (nativeId null) counts too.
+  function hasRemappedIntervals() {
+    for (const [key, entry] of mapEntries(activeIntervals)) {
+      if (key !== entry.nativeId) return true;
+    }
+    return false;
+  }
+
+  function hasOutstandingIds() {
+    return pendingTimers.size > 0 || rescheduledTimers.size > 0 ||
+      pendingRaf.size > 0 || rescheduledRaf.size > 0 ||
+      pendingIdleCallbacks.size > 0 || rescheduledIdleCallbacks.size > 0 ||
+      pendingIntervals.size > 0 || hasRemappedIntervals();
+  }
+
+  function maybeReleaseCancelOverrides() {
+    if (jsThrottleEnabled || !cancelOverridesActive) return;
+    if (hasOutstandingIds()) return;
+    removeCancelOverrides();
+  }
+
+  // Once throttling is off, an interval whose page-held id IS its live native
+  // id needs no tracking — the native clearInterval stops it. Dropping it here
+  // also keeps a later re-enable from "resuming" an interval the page already
+  // cleared natively while our shadow wasn't installed.
+  function forgetNativeIntervals() {
+    for (const [key, entry] of _arrayFrom(mapEntries(activeIntervals))) {
+      if (key === entry.nativeId) mapDelete(activeIntervals, key);
+    }
+  }
+
+  // setInterval has a DIFFERENT install lifecycle than setTimeout/rAF/idle:
+  // an already-running interval can only be paused/resumed (see
+  // activeIntervals) if shadowedSetInterval is already installed at the
+  // moment the page CREATES it — which may be while the tab is still visible
+  // (installOverrides() above only installs while hidden). So it is
+  // installed/removed whenever jsThrottleEnabled changes, independent of
+  // visibility, while setTimeout/rAF/idle-callback keep the hidden-only gating
+  // (they don't need pause/resume — a one-shot timer or frame callback just
+  // runs to completion, or gets queued, same as before). clearInterval lives in
+  // the cancel-side group above.
   let intervalOverridesActive = false;
-  let savedSetInterval, savedClearInterval;
+  let savedSetInterval;
 
   function installIntervalOverrides() {
     if (intervalOverridesActive) return;
     intervalOverridesActive = true;
-    savedSetInterval   = window.setInterval;
-    savedClearInterval = window.clearInterval;
-    window.setInterval   = shadowedSetInterval;
-    window.clearInterval = shadowedClearInterval;
+    savedSetInterval = window.setInterval;
+    window.setInterval = shadowedSetInterval;
   }
 
   function removeIntervalOverrides() {
     if (!intervalOverridesActive) return;
     intervalOverridesActive = false;
-    window.setInterval   = savedSetInterval;
-    window.clearInterval = savedClearInterval;
+    window.setInterval = savedSetInterval;
   }
 
   // setTimeout/rAF/idle-callback overrides install only while throttling AND
   // hidden (mirrors the old applyThrottle/restoreOriginals-on-visibility
-  // behavior — native timers when visible); setInterval/clearInterval
-  // install/remove on jsThrottleEnabled alone, independent of hidden (see
-  // installIntervalOverrides above). Always drain any queued work once the
+  // behavior — native timers when visible); setInterval installs/removes on
+  // jsThrottleEnabled alone, independent of hidden (see
+  // installIntervalOverrides above), and the cancel-side shadows stay until no
+  // synthetic id is outstanding (see installCancelOverrides). Always drain any queued work once the
   // tab is visible again OR once throttling itself was just turned off —
   // previously queued timers stayed stranded in memory if the user disabled
   // the throttle feature while the tab was still hidden.
   function sync() {
     if (jsThrottleEnabled) {
       installIntervalOverrides();
+      installCancelOverrides();
     } else {
       removeIntervalOverrides();
     }
@@ -492,8 +570,10 @@
         drainPendingIntervals();
         drainPendingIdleCallbacks();
         resumeActiveIntervals();
+        if (!jsThrottleEnabled) forgetNativeIntervals();
       }
     }
+    maybeReleaseCancelOverrides();
   }
 
   document.addEventListener('visibilitychange', sync);

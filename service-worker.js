@@ -224,12 +224,6 @@ function scheduleBroadcast() {
   }, 50);
 }
 
-// Detect packaged install. `update_url` is set by the Web Store, absent for
-// unpacked dev installs. We use this only to decide whether to also subscribe
-// to `onRuleMatchedDebug` (firing in real time in dev) on top of the polled
-// path (which works in both modes).
-const IS_PACKAGED = !!chrome.runtime.getManifest().update_url;
-
 // ---------- Storage abstraction (R9) ----------
 // Source of truth for settings is always chrome.storage.local. When the user
 // opts into useCloudSync, we mirror to chrome.storage.sync as a backup, but
@@ -612,8 +606,16 @@ function computeCalibration() {
   let any = false;
   const out = {};
   for (const cat of CALIB_CATEGORIES) {
-    out[cat] = median(calibHistory[cat]); // median([]) === 0
-    if (calibHistory[cat].length > 0) any = true;
+    // null (not median([]) === 0) for a category with no samples, so
+    // computeSavings' `??` falls back to the heuristic weight instead of
+    // valuing every blocked request in that category at 0 bytes. Trackers in
+    // particular rarely get samples: the static rules block them from loading.
+    if (calibHistory[cat].length > 0) {
+      out[cat] = median(calibHistory[cat]);
+      any = true;
+    } else {
+      out[cat] = null;
+    }
   }
   if (!any) return null;
   out.lastUpdated = Date.now();
@@ -968,7 +970,11 @@ async function syncPotatoSites() {
     // otherwise a whitelisted domain with a leftover potatoSites entry stays
     // blocked despite the user explicitly opting it out.
     if (isHostWhitelisted(host, whitelist)) continue;
-    for (const primaryPattern of [`*://*.${host}/*`, `*://${host}/*`]) {
+    // IP hosts have no subdomains, and a `*.` wildcard on an IP isn't a valid
+    // content-settings pattern — emitting it made every sync report failure.
+    const isIp = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(host);
+    const patterns = isIp ? [`*://${host}/*`] : [`*://*.${host}/*`, `*://${host}/*`];
+    for (const primaryPattern of patterns) {
       if (opts.js) {
         jobs.push(chrome.contentSettings.javascript.set({ primaryPattern, setting: 'block' }));
       }
@@ -1420,10 +1426,11 @@ async function checkMemoryPressure() {
 }
 
 // ---------- DNR feedback (production-safe via polling) ----------
-// `onRuleMatchedDebug` only fires for unpacked extensions. `getMatchedRules`
-// works in both modes when `declarativeNetRequestFeedback` is granted, but
-// only returns matches from the last ~5 minutes in production. We poll once
-// a minute and dedupe by timestamp.
+// `getMatchedRules` works in both packaged and unpacked builds when
+// `declarativeNetRequestFeedback` is granted, but only returns matches from the
+// last ~5 minutes in production. We poll once a minute and dedupe by timestamp.
+// (The unpacked-only `onRuleMatchedDebug` listener was removed: it counted the
+// same matches this poll counts, doubling every DNR stat in dev builds.)
 //
 // The `declarativeNetRequestFeedback` permission in manifest.json exists for
 // this polling path. In production, getMatchedRules returns only rule IDs and
@@ -1488,17 +1495,6 @@ async function pollDNRMatches() {
     // already counted in a previous cycle.
     try { await chrome.storage.session.set({ dnrLastPollTs: queryStartTs }); } catch (e2) {}
   }
-}
-
-// Dev-only real-time path. In production this listener never fires, but
-// keeping it active in dev gives faster feedback when iterating locally.
-if (!IS_PACKAGED &&
-    chrome.declarativeNetRequest &&
-    chrome.declarativeNetRequest.onRuleMatchedDebug) {
-  chrome.declarativeNetRequest.onRuleMatchedDebug.addListener((info) => {
-    const key = classifyMatch(info && info.rule);
-    if (key) bufferIncrement({ [key]: 1 });
-  });
 }
 
 // ---------- Alarms ----------
@@ -1705,8 +1701,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         // H-5 / M-8 — reconcile + dynamic-rule sync + per-site sync under a single
         // dnr lock so concurrent UPDATE_SETTINGS / boost installs can't interleave.
         // BUG-104 — capture each helper's success so a real DNR/contentSettings
-        // failure surfaces as ok:false instead of always reporting success once
-        // settings were merely persisted.
+        // failure surfaces (as rulesOk:false) instead of always reporting success
+        // once settings were merely persisted.
         let rulesOk = true;
         await withLock('dnr', async () => {
           const staticOk = await reconcileStaticRulesets(settings);
@@ -1714,7 +1710,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const potatoOk = await syncPotatoSites();
           rulesOk = staticOk && dynamicOk && potatoOk;
         });
-        sendResponse({ ok: rulesOk });
+        // Settings ARE persisted at this point, so ok:true; a rule-sync failure
+        // is reported separately so the popup doesn't roll back a saved change.
+        sendResponse({ ok: true, rulesOk });
       } catch (e) {
         console.warn('[Potatofy] UPDATE_SETTINGS failed:', e);
         sendResponse({ ok: false });

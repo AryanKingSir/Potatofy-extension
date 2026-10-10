@@ -696,7 +696,14 @@
     // the whole trimmed string against PREFETCH_RELS missed any link with
     // more than one token.
     const relTokens = (el.getAttribute('rel') || '').toLowerCase().trim().split(/\s+/);
-    const isPrefetchy = relTokens.some(t => PREFETCH_RELS.has(t));
+    // Never strip a stylesheet preload, or any preload with an onload handler:
+    // the async-CSS pattern `<link rel=preload as=style onload="this.rel=
+    // 'stylesheet'">` IS the page's stylesheet — removing it means the onload
+    // swap never runs and the page renders unstyled. (A stylesheet the page
+    // uses would be fetched anyway, so there's no bandwidth to save.)
+    const isStylePreload = relTokens.includes('preload') &&
+      ((el.getAttribute('as') || '').toLowerCase() === 'style' || el.hasAttribute('onload'));
+    const isPrefetchy = !isStylePreload && relTokens.some(t => PREFETCH_RELS.has(t));
     if (isPrefetchy) {
       if (!el.parentNode) return false; // detached — leave unprocessed so a
                                          // later re-attach still gets stripped
@@ -1031,6 +1038,10 @@
   const FONT_EXT_RE = /\.(woff2?|ttf|otf)$/i;
   const SCRIPT_EXT_RE = /\.js$/i;
   const IMAGE_EXT_RE = /\.(jpg|jpeg|png|gif|webp|svg|ico)$/i;
+  // On a tracker vendor's own site (e.g. facebook.com) its hosts are FIRST-party —
+  // every page asset would otherwise be sampled as a "tracker" and skew the
+  // tracker median, so tracker classification is skipped there.
+  const PAGE_IS_TRACKER_HOST = TRACKER_HOST_RE.test(location.hostname);
 
   function initResourceObserver() {
     if (typeof PerformanceObserver === 'undefined') return;
@@ -1054,7 +1065,7 @@
             pathname = u.pathname; // excludes query string / hash, unlike matching the raw url
           } catch (e) { continue; }
 
-          if (TRACKER_HOST_RE.test(hostname)) {
+          if (!PAGE_IS_TRACKER_HOST && TRACKER_HOST_RE.test(hostname)) {
             if (resourceStats.trackers.length < 500) resourceStats.trackers.push(size);
           } else if (FONT_EXT_RE.test(pathname) || FONT_HOST_RE.test(hostname)) {
             if (resourceStats.fonts.length < 500) resourceStats.fonts.push(size);

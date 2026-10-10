@@ -136,7 +136,13 @@ function showToast(msg) {
 }
 
 async function pushSettings() {
-  return await chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: currentSettings });
+  const reply = await chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: currentSettings });
+  // ok:true means the settings were saved; rulesOk:false means the SW couldn't
+  // apply some blocking rules. Callers must NOT roll back in that case.
+  if (reply && reply.ok && reply.rulesOk === false) {
+    showToast('Saved, but some blocking rules failed to apply');
+  }
+  return reply;
 }
 
 function renderToggles() {
@@ -539,10 +545,16 @@ function bindSiteActions() {
     // Clone instead of mutating in place — the live array can be replaced by
     // a concurrent storage.onChanged update between the read and the write,
     // orphaning an in-place push/splice on the old array reference.
-    const list = [...prevList];
-    const idx = list.indexOf(currentHostname);
-    if (idx >= 0) {
-      list.splice(idx, 1);
+    let list = [...prevList];
+    let removedParents = [];
+    if (isHostWhitelisted(currentHostname, list)) {
+      // Remove every entry that whitelists this host — including a parent
+      // domain (e.g. "example.com" while on "sub.example.com"). An exact
+      // indexOf match missed those, so the "Remove" button added the subdomain
+      // instead and the site could never be un-whitelisted from its own page.
+      const matches = list.filter(d => isHostWhitelisted(currentHostname, [d]));
+      list = list.filter(d => !matches.includes(d));
+      removedParents = matches.filter(d => normalizeHost(d) !== currentHostname);
     } else {
       if (list.length >= MAX_WHITELIST) {
         showToast(`Whitelist limit reached (${MAX_WHITELIST}). Remove an entry first.`);
@@ -559,6 +571,7 @@ function bindSiteActions() {
       const reply = await pushSettings();
       if (!reply || !reply.ok) throw new Error('save failed');
       renderAll();
+      if (removedParents.length) showToast(`Removed ${removedParents.join(', ')} from whitelist`);
     } catch (e) {
       currentSettings.whitelist = prevList;
       renderAll();
@@ -760,7 +773,10 @@ function bindDiagnosticsBtn() {
   // the user's real settings stuck in a synthetic test state.
   window.addEventListener('pagehide', () => {
     if (diagnosticsRunning && preDiagnosticsSettings) {
-      chrome.storage.local.set({ settings: preDiagnosticsSettings }).catch(() => {});
+      // Go through UPDATE_SETTINGS, not a raw storage write — only that path
+      // re-syncs DNR rules / contentSettings, so a raw write left those stuck
+      // in whatever state the interrupted test had installed.
+      chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: preDiagnosticsSettings }).catch(() => {});
     }
   });
 
