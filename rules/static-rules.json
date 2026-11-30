@@ -1,7 +1,7 @@
 [
   {
     "id": 1,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -45,12 +45,13 @@
         "browser-intake-datadoghq.com",
         "cloudflareinsights.com"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"],
+      "domainType": "thirdParty"
     }
   },
   {
     "id": 2,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -60,7 +61,6 @@
         "adservice.google.com",
         "adsystem.amazon.com",
         "amazon-adsystem.com",
-        "connect.facebook.net",
         "ads.facebook.com",
         "an.facebook.com",
         "ads.youtube.com",
@@ -97,22 +97,21 @@
         "doubleverify.com",
         "btttag.com"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"],
+      "domainType": "thirdParty"
     }
   },
   {
     "id": 3,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
-        "graph.facebook.com",
         "platform.twitter.com",
         "syndication.twitter.com",
         "platform.linkedin.com",
         "platform.instagram.com",
         "platform.tumblr.com",
-        "apis.google.com",
         "platform.reddit.com",
         "embed.reddit.com",
         "assets.pinterest.com",
@@ -132,12 +131,13 @@
         "links.services.disqus.com",
         "referrer.disqus.com"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame"],
+      "domainType": "thirdParty"
     }
   },
   {
     "id": 4,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -160,12 +160,13 @@
         "static.zoominfo.com",
         "ws.zoominfo.com"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"],
+      "domainType": "thirdParty"
     }
   },
   {
     "id": 5,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -184,12 +185,13 @@
         "kameleoon.eu",
         "monetate.net"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"],
+      "domainType": "thirdParty"
     }
   },
   {
     "id": 6,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -217,12 +219,13 @@
         "ipv6.tapad.com",
         "px.tapad.com"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"],
+      "domainType": "thirdParty"
     }
   },
   {
     "id": 7,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -241,7 +244,67 @@
         "customer.io",
         "klaviyo.com"
       ],
-      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"]
+      "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "websocket"],
+      "domainType": "thirdParty"
+    }
+  },
+  {
+    "id": 8,
+    "priority": 10,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||connect.facebook.net/*/fbevents.js",
+      "resourceTypes": ["script"],
+      "domainType": "thirdParty"
+    }
+  },
+  {
+    "id": 9,
+    "priority": 10,
+    "action": { "type": "block" },
+    "condition": {
+      "urlFilter": "||connect.facebook.net/signals/",
+      "resourceTypes": ["script", "xmlhttprequest"],
+      "domainType": "thirdParty"
+    }
+  },
+  {
+    "id": 10,
+    "priority": 11,
+    "action": {
+      "type": "redirect",
+      "redirect": { "extensionPath": "/surrogates/google-tag.js" }
+    },
+    "condition": {
+      "urlFilter": "||googletagmanager.com/gtm.js",
+      "resourceTypes": ["script"],
+      "domainType": "thirdParty"
+    }
+  },
+  {
+    "id": 11,
+    "priority": 11,
+    "action": {
+      "type": "redirect",
+      "redirect": { "extensionPath": "/surrogates/google-tag.js" }
+    },
+    "condition": {
+      "urlFilter": "||googletagmanager.com/gtag/js",
+      "resourceTypes": ["script"],
+      "domainType": "thirdParty"
+    }
+  },
+  {
+    "id": 12,
+    "priority": 11,
+    "action": {
+      "type": "redirect",
+      "redirect": { "extensionPath": "/surrogates/analytics.js" }
+    },
+    "condition": {
+      "urlFilter": "||google-analytics.com/analytics.js",
+      "resourceTypes": ["script"],
+      "domainType": "thirdParty"
     }
   }
 ]

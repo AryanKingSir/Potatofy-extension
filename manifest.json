@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
-  "minimum_chrome_version": "121",
+  "minimum_chrome_version": "141",
   "name": "Potatofy",
-  "version": "1.2.1",
+  "version": "2.0.0",
   "description": "Reclaims RAM and bandwidth on Raspberry Pi and low-spec hardware. Blocks trackers, suspends idle tabs, freezes timers, kills bloat.",
-  "homepage_url": "https://funnykid7.github.io/Potatofy-extension/",
+  "homepage_url": "https://aryankingsir.github.io/Potatofy-extension/",
   "permissions": [
     "tabs",
     "storage",
@@ -51,8 +51,23 @@
         "id": "font-blocking-rules",
         "enabled": true,
         "path": "rules/font-rules.json"
+      },
+      {
+        "id": "first-party-cdn-rules",
+        "enabled": true,
+        "path": "rules/first-party-cdn.json"
       }
     ]
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["surrogates/*.js"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
   },
   "action": {
     "default_popup": "popup/popup.html",

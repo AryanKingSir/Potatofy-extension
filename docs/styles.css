@@ -22,6 +22,7 @@
   --gpu-color: #4caf50;
   --rend-color: #6ec1ff;
   --brow-color: #c08aff;
+  --other-color: #8a8a8a;
 
   --radius: 10px;
   --radius-lg: 14px;
@@ -374,70 +375,77 @@ code, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; 
 .popup-stat-row .num.accent { color: var(--accent); font-weight: 600; }
 .popup-stat-row .num.warn { color: #ff9800; font-weight: 600; }
 
-.popup-scope-select {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  background: transparent;
-  border: none;
-  outline: none;
-  cursor: default;
-  pointer-events: none;
-  -webkit-appearance: none;
-  appearance: none;
-}
+.popup-head .mock-pill { margin-left: auto; }
 
-.popup-section-label {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  padding: 8px 4px 4px;
-  margin-top: 6px;
-  border-top: 1px solid var(--border);
-}
-.popup-section-label--max { color: #ff9800; opacity: 0.8; }
-
-.popup-toggles {
+/* Preset switcher, site panel and buttons, matching the 2.0 popup. */
+.mock-preset {
   display: flex;
-  flex-direction: column;
   gap: 2px;
+  padding: 2px;
+  margin-bottom: 14px;
+  background: var(--surface-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
 }
-.popup-toggle {
+.mock-preset span {
+  flex: 1;
+  text-align: center;
+  padding: 5px 0;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-mute);
+}
+.mock-preset span.on { background: var(--accent); color: #062a09; }
+
+.mock-site {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 14px;
+}
+.mock-site-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12.5px;
-  color: var(--text);
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
 }
-.popup-toggle:last-child { border-bottom: 0; }
-
-.sw {
-  width: 28px;
-  height: 16px;
-  background: var(--surface-3);
-  border-radius: var(--radius-pill);
-  position: relative;
-  transition: background 200ms ease;
-}
-.sw::after {
+.mock-host { font-family: var(--font-mono); font-size: 13px; font-weight: 500; color: var(--text); }
+.mock-status { font-size: 11px; color: var(--accent); }
+.mock-counts { font-size: 11.5px; line-height: 1.45; color: var(--text-mute); margin: 0 0 10px; }
+.mock-actions { display: flex; gap: 6px; }
+.mock-actions .mock-pill { flex: 1; }
+.mock-site-settings { font-size: 12px; color: var(--text-mute); margin: 10px 0 0; }
+.mock-site-settings::before {
   content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  background: #888;
-  border-radius: 50%;
-  transition: transform 200ms ease, background 200ms ease;
+  display: inline-block;
+  width: 6px; height: 6px;
+  margin: 0 8px 1px 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
 }
-.sw.on { background: var(--accent); }
-.sw.on::after { transform: translateX(12px); background: #062a09; }
+
+.mock-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-strong);
+}
+.mock-pill em { font-weight: 600; opacity: 0.75; }
+.mock-pill--primary { background: var(--accent); border-color: var(--accent); color: #062a09; }
+.mock-pill--mini { height: 24px; padding: 0 10px; font-size: 11px; color: var(--text-mute); }
+.mock-stats-actions { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 
 /* ============================================================
    THE NUMBER
@@ -679,18 +687,22 @@ code, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; 
 .seg-gpu  { background: var(--gpu-color); }
 .seg-rend { background: var(--rend-color); color: #042033; }
 .seg-brow { background: var(--brow-color); color: #240a3a; }
+.seg-other { background: var(--other-color); }
+.seg:empty { padding: 0; } /* thin unlabelled segments keep their true width */
 
 /* Precomputed bar-chart proportions (CSP has no unsafe-inline style-src, so
    these replace the inline style="--total:N" / style="--w:N" attributes). */
 .bar-track--full { width: 100%; }
-.bar-track--w83 { width: 82.65%; }
+.bar-track--w22 { width: 21.68%; min-width: 0; } /* 574 / 2,648; no min-width, so the ratio stays true on phones */
 
-.seg--w1860 { flex: 1860 0 0; }
-.seg--w1178 { flex: 1178 0 0; }
-.seg--w608  { flex: 608 0 0; }
-.seg--w1181 { flex: 1181 0 0; }
-.seg--w997  { flex: 997 0 0; }
-.seg--w532  { flex: 532 0 0; }
+.seg--w2185 { flex: 2185 0 0; }
+.seg--w271  { flex: 271 0 0; }
+.seg--w132  { flex: 132 0 0; }
+.seg--w60   { flex: 60 0 0; }
+.seg--w295  { flex: 295 0 0; }
+.seg--w107  { flex: 107 0 0; }
+.seg--w89   { flex: 89 0 0; }
+.seg--w83   { flex: 83 0 0; }
 
 .bars-legend {
   display: flex;
@@ -701,6 +713,13 @@ code, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; 
   padding: 0;
   font-size: 13px;
   color: var(--text-mute);
+}
+.bars-note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-mute);
+  max-width: 68ch;
 }
 .bars-legend li { display: inline-flex; align-items: center; gap: 8px; }
 .dot {

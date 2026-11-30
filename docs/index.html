@@ -8,10 +8,10 @@
   <meta name="description" content="A Chrome extension that reclaims memory, GPU, and bandwidth on Raspberry Pi and low-spec hardware. Block trackers, suspend idle tabs, freeze background JavaScript, kill autoplay, block 3rd-party scripts, and more." />
 
   <meta property="og:title" content="Potatofy - Browsing for the underpowered" />
-  <meta property="og:description" content="Reclaims ~784 MB of RAM on a Raspberry Pi 5. 16 features, 13 on by default." />
+  <meta property="og:description" content="78% less browser memory in a 10-tab test on an 8 GB MacBook Air. 16 features in three presets, picked for your hardware." />
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://funnykid7.github.io/Potatofy-extension/" />
-  <meta property="og:image" content="https://funnykid7.github.io/Potatofy-extension/assets/potato.png" />
+  <meta property="og:url" content="https://aryankingsir.github.io/Potatofy-extension/" />
+  <meta property="og:image" content="https://aryankingsir.github.io/Potatofy-extension/assets/potato.png" />
   <meta name="twitter:card" content="summary_large_image" />
 
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
@@ -35,7 +35,7 @@
     <a href="#install">Install</a>
     <a href="#faq">FAQ</a>
   </nav>
-  <a class="btn btn-ghost btn-github" href="https://github.com/Funnykid7/Potatofy-extension" target="_blank" rel="noopener">
+  <a class="btn btn-ghost btn-github" href="https://github.com/AryanKingSir/Potatofy-extension" target="_blank" rel="noopener">
     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
     <span>GitHub</span>
   </a>
@@ -48,16 +48,16 @@
 <section class="hero">
   <div class="hero-grid">
     <div class="hero-copy">
-      <p class="eyebrow">Chromium MV3 extension · v1.2.1</p>
+      <p class="eyebrow">Chromium MV3 extension · v2.0.0</p>
       <h1 class="hero-headline">Browsing for the<br/><em>underpowered.</em></h1>
-      <p class="hero-sub">Potatofy strips out the heavy parts of the modern web so a Raspberry Pi (or any low-spec box) can still browse without melting. 16 features, 13 on by default, nothing phoning home.</p>
+      <p class="hero-sub">Potatofy strips out the heavy parts of the modern web so a Raspberry Pi (or any low-spec box) can still browse without melting. 16 features in three presets picked for your hardware, and nothing phoning home.</p>
       <div class="hero-cta">
         <a class="btn btn-primary" href="https://chromewebstore.google.com/detail/nlebndhmjpjklkdjagndaagmbpgdnbai" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span>Add to Chrome</span>
         </a>
         <a class="btn btn-ghost" href="#install">Install (unpacked)</a>
-        <a class="btn btn-ghost" href="https://github.com/Funnykid7/Potatofy-extension" target="_blank" rel="noopener">
+        <a class="btn btn-ghost" href="https://github.com/AryanKingSir/Potatofy-extension" target="_blank" rel="noopener">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
           <span>GitHub</span>
         </a>
@@ -70,66 +70,57 @@
           <img src="assets/icon48.png" alt="" width="32" height="32" class="popup-logo" />
           <div class="popup-title">
             <strong>Potato<em>fy</em></strong>
-            <span>guarding your potato</span>
+            <span>Balanced preset</span>
           </div>
+          <span class="mock-pill mock-pill--mini">Settings</span>
+        </div>
+        <div class="mock-preset">
+          <span>Light</span><span class="on">Balanced</span><span>Max</span>
+        </div>
+        <div class="mock-site">
+          <div class="mock-site-head">
+            <span class="mock-host">theguardian.com</span>
+            <span class="mock-status">Active</span>
+          </div>
+          <p class="mock-counts">On this page: 38 requests blocked, 21 images held back, 2 videos not preloaded.</p>
+          <div class="mock-actions">
+            <span class="mock-pill mock-pill--ghost">Pause on this site</span>
+            <span class="mock-pill mock-pill--primary">Boost <em>this tab</em></span>
+          </div>
+          <p class="mock-site-settings">Settings for this site</p>
         </div>
         <div class="popup-stats">
           <div class="popup-stats-head">
-            <span class="popup-stats-label">
-              <select class="popup-scope-select" aria-label="Stats scope" tabindex="-1">
-                <option>this session</option>
-                <option>all-time</option>
-              </select>
-            </span>
+            <span class="popup-stats-label">Saved this session</span>
             <span class="popup-stats-chip">example</span>
           </div>
           <div class="popup-stat-row">
-            <span>RAM saved</span>
-            <span class="num accent">784 MB</span>
+            <span>Memory</span>
+            <span class="num accent">1.6 GB</span>
           </div>
           <div class="popup-stat-row">
-            <span>Bandwidth saved</span>
-            <span class="num">12.4 MB</span>
+            <span>Data</span>
+            <span class="num">24.8 MB</span>
           </div>
           <div class="popup-stat-row">
-            <span>Time saved</span>
-            <span class="num">~4.2 s</span>
+            <span>Processing time</span>
+            <span class="num">~6.1 s</span>
           </div>
           <div class="popup-stat-row">
             <span>Requests blocked</span>
-            <span class="num">312</span>
+            <span class="num">412</span>
           </div>
           <div class="popup-stat-row">
-            <span>3rd-party scripts</span>
-            <span class="num warn">47</span>
+            <span>Other sites' files blocked</span>
+            <span class="num">0</span>
           </div>
           <div class="popup-stat-row">
-            <span>Tabs discarded</span>
-            <span class="num">7</span>
+            <span>Tabs unloaded</span>
+            <span class="num">9</span>
           </div>
-        </div>
-        <div class="popup-section-label">Standard</div>
-        <div class="popup-toggles">
-          <div class="popup-toggle"><span>Block trackers &amp; ads</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Suspend idle tabs</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Freeze background JS</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Lazy-load images</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Kill heavy animations</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Kill autoplay media</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Strip prefetch hints</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Pause background video</span><span class="sw on"></span></div>
-        </div>
-        <div class="popup-section-label popup-section-label--max">Maximum savings</div>
-        <div class="popup-toggles">
-          <div class="popup-toggle"><span>Block 3rd-party scripts</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Block 3rd-party images</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Site-specific killers</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Defer video loading</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Low-quality images</span><span class="sw"></span></div>
-        </div>
-        <div class="popup-section-label">Memory pressure</div>
-        <div class="popup-toggles">
-          <div class="popup-toggle"><span>Auto-discard on low RAM</span><span class="sw on"></span></div>
+          <div class="mock-stats-actions">
+            <span class="mock-pill mock-pill--mini">Unload idle tabs now</span>
+          </div>
         </div>
       </div>
     </div>
@@ -138,16 +129,16 @@
 
 <section class="numbers" id="numbers">
   <div class="numbers-wrap">
-    <p class="numbers-label">Peak memory reclaimed</p>
-    <p class="numbers-stat"><span class="minus">-</span>784<span class="unit">MB</span></p>
-    <p class="numbers-context">Measured on a Raspberry Pi 5 with 8 GB RAM, Chromium 148, identical browsing session. Roughly 17% of total peak memory, freed without changing how the web looks to you.</p>
+    <p class="numbers-label">Memory freed with ten tabs open</p>
+    <p class="numbers-stat"><span class="minus">-</span>2,074<span class="unit">MB</span></p>
+    <p class="numbers-context">Ten busy sites open in Chromium on a MacBook Air M1 with 8 GB, left alone for six minutes: 2,648 MB without Potatofy, 574 MB with it. That's 78% less, and the pages you're looking at stay exactly as they were.</p>
   </div>
 </section>
 
 <section class="features" id="features">
   <header class="section-head">
     <h2>What it actually does.</h2>
-    <p>Ten standard features and five aggressive maximum-savings features — four on by default (low-quality images is opt-in). Flip any off, or whitelist a site with one click.</p>
+    <p>Nine standard features and five aggressive maximum-savings ones, bundled into three presets: Light, Balanced and Max. Potatofy picks one from your device's memory when you install it. Change any feature, or switch it off for just one site.</p>
   </header>
 
   <p class="features-group-label">Standard — safe defaults</p>
@@ -157,7 +148,7 @@
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5v7c0 4.5 3.5 8.5 8 10 4.5-1.5 8-5.5 8-10V5l-8-3Z"/></svg>
       </div>
       <h3>Blocks trackers, ads &amp; web fonts before they load.</h3>
-      <p>Network-layer blocking via Chrome's declarative rules — no per-request CPU cost. 190 domains cover the usual analytics, ad networks, and font CDNs.</p>
+      <p>Network-layer blocking via Chrome's declarative rules — no per-request CPU cost. 182 domains cover the usual analytics, ad networks, and font CDNs. Icon fonts stay working, and Google Tag Manager is swapped for a harmless stand-in so links that wait on it still work.</p>
     </article>
 
     <article class="card card-feature">
@@ -172,8 +163,8 @@
       <div class="card-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
       </div>
-      <h3>Freezes background timeouts and animation frames.</h3>
-      <p>When a tab is hidden, <code>setTimeout</code>, <code>requestAnimationFrame</code>, <code>setInterval</code>, and <code>requestIdleCallback</code> are all shadowed — including intervals that were already running before the tab hid. Switch back and everything, repeating timers included, resumes right where it left off.</p>
+      <h3>Batches background timeouts and animation frames.</h3>
+      <p>When a tab is hidden, <code>setTimeout</code>, <code>requestAnimationFrame</code>, <code>setInterval</code>, and <code>requestIdleCallback</code> are all shadowed — including intervals that were already running before the tab hid — and due work runs in a single batch once a minute, so heartbeats and notifications keep working. Tabs that have played audio (calls, music) are left alone. Switch back and everything, repeating timers included, resumes right where it left off.</p>
     </article>
 
     <article class="card card-feature">
@@ -181,7 +172,7 @@
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z" fill="currentColor" stroke="none"/></svg>
       </div>
       <h3>Pauses background video.</h3>
-      <p>The moment a tab loses focus, any playing video is paused. The decoder returns memory immediately, and playback resumes right where it left off when you switch back.</p>
+      <p>The moment a tab loses focus, any silent or muted video is paused (videos playing sound keep going). The decoder returns memory immediately, and playback resumes right where it left off when you switch back.</p>
     </article>
 
     <article class="card card-feature">
@@ -212,8 +203,8 @@
       <div class="card-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
       </div>
-      <h3>Whitelist any site with one click.</h3>
-      <p>Banking, video calls, sites that genuinely need full access. Open the popup, hit <em>Whitelist This Site</em>, done. All features are disabled for that host, instantly.</p>
+      <h3>Settings for single sites.</h3>
+      <p>If one feature breaks a site, switch just that feature off there from the popup. For banking or video calls, pause Potatofy on the site entirely. Changes apply at once, even inside the players and payment forms a site embeds.</p>
     </article>
 
     <article class="card card-feature">
@@ -228,19 +219,19 @@
       <div class="card-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       </div>
-      <h3>Per-site JS and image kill, plus Boost mode.</h3>
-      <p>The popup's <em>Kill JS here</em> and <em>Kill images here</em> buttons block all scripts or images on the current domain permanently. <em>Boost this tab</em> applies a temporary aggressive block on the current tab — useful for sites that are slow right now.</p>
+      <h3>Block a site's JavaScript or images, plus Boost mode.</h3>
+      <p>A site's settings can block all of its scripts or images. <em>Boost this tab</em> applies a temporary aggressive block on the current tab — useful for sites that are slow right now.</p>
     </article>
   </div>
 
-  <p class="features-group-label features-group-label--max">High-impact — can break sites, whitelist to restore</p>
+  <p class="features-group-label features-group-label--max">High-impact — can break sites; switch off per site to restore</p>
   <div class="bento bento-max">
     <article class="card card-feature card-wide-max">
       <div class="card-icon card-icon--warn" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
       </div>
       <h3>Blocks all 3rd-party scripts.</h3>
-      <p>Every script not served from the page's own domain is dropped at the network layer. This eliminates most trackers, chat widgets, A/B testing frameworks, and social embeds. It will break some sites — that's what the whitelist is for.</p>
+      <p>On in the Max preset. Every script not served from the page's own domain is dropped at the network layer. This eliminates most trackers, chat widgets, A/B testing frameworks, and social embeds. Big sites' own asset CDNs (GitHub, X, Reddit, YouTube, Amazon, Wikipedia and more) are always allowed, but it will still break some sites — switch it off for those sites.</p>
     </article>
 
     <article class="card card-feature">
@@ -248,7 +239,7 @@
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
       </div>
       <h3>Blocks 3rd-party images everywhere.</h3>
-      <p>Foreground potato mode extends image blocking to all tabs, not just the current one. This stops ad networks from burning bandwidth on images you never asked for.</p>
+      <p>On in the Max preset. Foreground potato mode extends image blocking to all tabs, not just the current one. This stops ad networks from burning bandwidth on images you never asked for.</p>
     </article>
 
     <article class="card card-feature">
@@ -256,7 +247,7 @@
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
       </div>
       <h3>Hides DOM bloat on YouTube, Reddit, Twitter, Facebook, and more.</h3>
-      <p>Site-specific CSS rules target and hide the heaviest non-content elements per domain: YouTube comments and recommended sidebar, Reddit trending feeds, Twitter's trending column, Facebook's right rail, Amazon sponsored rows, LinkedIn ads, and GitHub promoted content. The page still loads fully — you just don't see the noise.</p>
+      <p>Site-specific CSS rules target and hide the heaviest non-content elements per domain: YouTube comments and recommended sidebar, Reddit trending feeds, Twitter's trending panel, Facebook's right rail, Amazon sponsored rows, LinkedIn ads, and GitHub promoted content. The page still loads fully — you just don't see the noise.</p>
       <div class="site-killers-list" aria-hidden="true">
         <span>YouTube</span><span>Reddit</span><span>Twitter / X</span><span>Facebook</span><span>Instagram</span><span>LinkedIn</span><span>Amazon</span><span>NYTimes</span><span>CNN</span><span>GitHub</span>
       </div>
@@ -283,39 +274,44 @@
 <section class="compare" aria-labelledby="compare-h">
   <header class="section-head">
     <h2 id="compare-h">Before. After.</h2>
-    <p>Peak memory across the three biggest Chromium processes on a Raspberry Pi 5, same browsing session, same tabs.</p>
+    <p>Memory used by every Chromium process together, with the same ten real sites open, after six minutes idle. MacBook Air M1 (8 GB), Balanced preset, median of three runs each.</p>
   </header>
 
   <div class="bars">
     <div class="bar-group">
       <div class="bar-label">
         <span class="bar-name">Without Potatofy</span>
-        <span class="bar-total num">4,518 MB</span>
+        <span class="bar-total num">2,648 MB</span>
       </div>
-      <div class="bar-track bar-track--full" role="img" aria-label="4,518 megabytes total peak memory without Potatofy">
-        <div class="seg seg-gpu seg--w1860"><span>GPU 1,860</span></div>
-        <div class="seg seg-rend seg--w1178"><span>Renderer 1,178</span></div>
-        <div class="seg seg-brow seg--w608"><span>Browser 608</span></div>
+      <div class="bar-track bar-track--full" role="img" aria-label="2,648 megabytes without Potatofy: pages 2,185, GPU 271, browser 132, other 60">
+        <div class="seg seg-rend seg--w2185"><span>Pages 2,185</span></div>
+        <div class="seg seg-gpu seg--w271"><span>GPU 271</span></div>
+        <div class="seg seg-brow seg--w132"></div>
+        <div class="seg seg-other seg--w60"></div>
       </div>
     </div>
 
     <div class="bar-group">
       <div class="bar-label">
         <span class="bar-name accent">With Potatofy</span>
-        <span class="bar-total num accent">3,734 MB</span>
+        <span class="bar-total num accent">574 MB</span>
       </div>
-      <div class="bar-track bar-track--w83" role="img" aria-label="3,734 megabytes total peak memory with Potatofy">
-        <div class="seg seg-gpu seg--w1181"><span>GPU 1,181</span></div>
-        <div class="seg seg-rend seg--w997"><span>Renderer 997</span></div>
-        <div class="seg seg-brow seg--w532"><span>Browser 532</span></div>
+      <div class="bar-track bar-track--w22" role="img" aria-label="574 megabytes with Potatofy: pages 295, GPU 107, browser 89, other 83">
+        <div class="seg seg-rend seg--w295"><span>Pages 295</span></div>
+        <div class="seg seg-gpu seg--w107"></div>
+        <div class="seg seg-brow seg--w89"></div>
+        <div class="seg seg-other seg--w83"></div>
       </div>
     </div>
 
     <ul class="bars-legend" aria-label="Bar segment legend">
+      <li><span class="dot seg-rend"></span>Pages (renderers)</li>
       <li><span class="dot seg-gpu"></span>GPU process</li>
-      <li><span class="dot seg-rend"></span>Main renderer</li>
       <li><span class="dot seg-brow"></span>Browser</li>
+      <li><span class="dot seg-other"></span>Network, utility and Potatofy's own process</li>
     </ul>
+
+    <p class="bars-note">Right after the pages finished loading, before any tab was unloaded: 2,700 MB without Potatofy, 2,052 MB with it (24% less). Most of the rest comes from unloading the nine tabs you weren't using.</p>
   </div>
 </section>
 
@@ -349,7 +345,7 @@
           <div class="step-body">
             <h3>Clone the repo.</h3>
             <div class="clone">
-              <code id="clone-cmd">git clone https://github.com/Funnykid7/Potatofy-extension.git</code>
+              <code id="clone-cmd">git clone https://github.com/AryanKingSir/Potatofy-extension.git</code>
               <button class="btn btn-mini" id="copy-btn" type="button" aria-label="Copy clone command">Copy</button>
             </div>
           </div>
@@ -365,7 +361,7 @@
           <div class="step-n">3</div>
           <div class="step-body">
             <h3>Click <em>Load unpacked</em> and pick the cloned folder.</h3>
-            <p>You should see a small potato icon land in your toolbar. Click it to configure features, whitelist sites, or check your savings stats.</p>
+            <p>You should see a small potato icon land in your toolbar. Click it to pick a preset, change settings for the site you're on, or check your savings.</p>
           </div>
         </li>
       </ol>
@@ -382,11 +378,11 @@
   <div class="faq-list">
     <details>
       <summary>Will it break sites?</summary>
-      <p>The Standard features (tab suspension, JS freeze, lazy images, animation kill, etc.) are conservative — they affect background behaviour and loading hints, not how content renders. The Maximum Savings features are more aggressive. <strong>Blocking 3rd-party scripts by default will break some sites</strong> — anything that relies on a CDN-hosted script for core functionality (certain payment flows, site-hosted Google Fonts, some login buttons). The fix is one click: open the popup and hit <em>Whitelist This Site</em>. The whitelist is per-domain and permanent until you remove it.</p>
+      <p>The Standard features (tab suspension, JS freeze, lazy images, animation kill, etc.) are conservative — they affect background behaviour and loading hints, not how content renders. The Maximum Savings features are more aggressive. <strong>Blocking 3rd-party scripts (on in Max) will break some sites</strong> — anything that relies on a CDN-hosted script for core functionality (certain payment flows, site-hosted Google Fonts, some login buttons). The fix: on that site, open the popup, open <em>Settings for this site</em> and switch the feature off — or pause Potatofy there. Site settings are per-domain and stay until you remove them.</p>
     </details>
     <details>
       <summary>What is the "Maximum savings" section?</summary>
-      <p>These are features that deliver the biggest gains but can cause breakage on some sites. Four of five are on by default: block 3rd-party scripts, block 3rd-party images in the foreground (Foreground Potato Mode), site-specific element killers, and defer video loading. The fifth — low-quality images — is off by default and opt-in. If a site stops working, open the popup, hit <em>Whitelist This Site</em>, and all features are suspended for that domain instantly. You can also toggle individual features off globally from the popup.</p>
+      <p>These are features that deliver the biggest gains but can cause breakage on some sites. The Balanced preset turns on two of the five: site-specific element killers and deferred video loading. Max turns on all five, adding 3rd-party script blocking, 3rd-party image blocking (Foreground Potato Mode) and low-quality images. If a site stops working, switch the offending feature off for that site from the popup. You can also change any feature everywhere on the settings page.</p>
     </details>
     <details>
       <summary>Why Raspberry Pi specifically?</summary>
@@ -402,7 +398,7 @@
     </details>
     <details>
       <summary>Can I sync my settings across machines?</summary>
-      <p>Yes, opt-in. Open the popup, go to the <em>Per-site &amp; storage</em> section, and toggle <em>Sync settings to Google</em>. Feature toggles sync immediately. Site lists (whitelist + per-site kill settings) only sync if you also toggle <em>Also sync site lists</em> — those describe your browsing habits so they default to local-only. Turning cloud sync off purges the remote copy.</p>
+      <p>Yes, opt-in. Open the settings page from the popup and turn on <em>Sync settings with your Google account</em>. Feature choices sync immediately. Site settings only sync if you also turn on <em>Also sync site settings</em> — those describe your browsing habits so they default to local-only. Turning cloud sync off purges the remote copy.</p>
     </details>
     <details>
       <summary>Is it free?</summary>
@@ -410,7 +406,7 @@
     </details>
     <details>
       <summary>Can I trust the numbers?</summary>
-      <p>The before/after bar chart comes from a real Pi 5 with Chromium's built-in memory tracing, comparing the same set of tabs with and without the extension. The popup's own savings counter is an estimate based on per-event weights (e.g. 60 MB per tab discarded, 80 KB per blocked request) — not a kernel-level measurement. It is meant to show direction and relative impact, not lab precision.</p>
+      <p>The before/after figures come from the benchmark script in the repo (<code>npm run benchmark</code>). It opens the same ten real sites in Chromium with and without Potatofy, alternating three runs of each, and adds up the memory of every Chromium process as Activity Monitor counts it. Live sites change between loads, but the runs landed within a few percent of each other. The test browser runs headless, where no tab is ever hidden, so background JavaScript freezing and video pausing aren't in these numbers. Run it on your own machine to see yours. The popup's own savings counter is an estimate based on per-event weights (e.g. 60 MB per tab unloaded, 80 KB per blocked request), not a measurement. It shows direction and relative impact, not lab precision.</p>
     </details>
   </div>
 </section>
@@ -427,7 +423,7 @@
       </div>
     </div>
     <div class="foot-links">
-      <a class="btn btn-ghost" href="https://github.com/Funnykid7/Potatofy-extension" target="_blank" rel="noopener">
+      <a class="btn btn-ghost" href="https://github.com/AryanKingSir/Potatofy-extension" target="_blank" rel="noopener">
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
         <span>View on GitHub</span>
       </a>
@@ -436,7 +432,7 @@
         <span>Privacy Policy</span>
       </a>
     </div>
-    <p class="foot-meta">GPLv3 licensed. No trackers on this page either. v1.2.1</p>
+    <p class="foot-meta">GPLv3 licensed. No trackers on this page either. v2.0.0</p>
   </div>
 </footer>
 

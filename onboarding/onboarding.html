@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Welcome to Potatofy</title>
+  <link rel="stylesheet" href="../popup/popup.css">
+  <link rel="stylesheet" href="../options/options.css">
+  <link rel="stylesheet" href="onboarding.css">
+</head>
+<body class="page">
+  <main class="page-main onboarding">
+    <header class="page-head">
+      <img class="popup-logo" src="../icons/icon128.png" alt="" width="56" height="56">
+      <div>
+        <h1 id="title">Potato<em>fy</em> is on</h1>
+        <p id="lead" class="page-sub"></p>
+      </div>
+    </header>
+
+    <section id="whats-new" class="page-section" aria-labelledby="new-h" hidden>
+      <h2 id="new-h">New in 2.0</h2>
+      <ul class="news-list">
+        <li><strong>Settings for single sites.</strong> If one feature breaks a site, switch just that feature off there, from the popup. You no longer have to pause everything.</li>
+        <li><strong>Presets.</strong> Light, Balanced and Max set everything at once.</li>
+        <li><strong>A full settings page</strong> with a site list, and backup and restore to a file.</li>
+        <li><strong>What Potatofy did on this page</strong> is shown in the popup.</li>
+        <li><strong>Pausing a site works at once,</strong> including in the videos and payment forms it embeds, without reloading.</li>
+      </ul>
+    </section>
+
+    <section class="page-section" aria-labelledby="preset-h">
+      <h2 id="preset-h">How hard should Potatofy work?</h2>
+      <p id="preset-hint" class="section-desc"></p>
+      <div id="preset-choices" class="choices" role="radiogroup" aria-labelledby="preset-h"></div>
+    </section>
+
+    <section class="page-section" aria-labelledby="privacy-h">
+      <h2 id="privacy-h">Your data</h2>
+      <p class="section-desc">Potatofy works entirely on this computer. It has no analytics and no account, and it sends nothing anywhere. Your settings stay on this device unless you turn on sync. Read the <a href="https://aryankingsir.github.io/Potatofy-extension/privacy.html" target="_blank" rel="noopener noreferrer">privacy policy</a>.</p>
+    </section>
+
+    <div class="onboarding-actions">
+      <button id="done-btn" type="button" class="btn-pill btn-primary">Done</button>
+      <button id="options-btn" type="button" class="btn-pill btn-ghost">Open all settings</button>
+    </div>
+  </main>
+  <script type="module" src="onboarding.js"></script>
+</body>
+</html>

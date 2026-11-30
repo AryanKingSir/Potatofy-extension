@@ -201,8 +201,8 @@ describe('GET_SETTINGS — shape (1.1.0)', () => {
   it('siteKillersEnabled is boolean',      async () => expect(typeof (await S()).siteKillersEnabled).toBe('boolean'));
   it('memoryPressureEnabled is boolean',   async () => expect(typeof (await S()).memoryPressureEnabled).toBe('boolean'));
   it('useCloudSync is boolean',            async () => expect(typeof (await S()).useCloudSync).toBe('boolean'));
-  it('whitelist is an array',              async () => expect(Array.isArray((await S()).whitelist)).toBeTruthy());
-  it('potatoSites is an object',           async () => expect(typeof (await S()).potatoSites).toBe('object'));
+  it('siteRules is an object',             async () => expect(typeof (await S()).siteRules).toBe('object'));
+  it('schemaVersion is 2',                 async () => expect((await S()).schemaVersion).toBe(2));
   it('idleThresholdMinutes is a number',   async () => expect(typeof (await S()).idleThresholdMinutes).toBe('number'));
   it('memoryPressureThresholdMB is a number',
      async () => expect(typeof (await S()).memoryPressureThresholdMB).toBe('number'));
@@ -210,8 +210,8 @@ describe('GET_SETTINGS — shape (1.1.0)', () => {
 
 describe('GET_STATS — shape (1.1.0)', () => {
   // Cached per-suite (mirrors GET_SETTINGS above) — each call to the shared
-  // GS() flushes stats to disk, so 10 assertions meant 10 unnecessary
-  // flush-and-read round-trips. Suites that need a FRESH read each time
+  // GS() is a storage read + savings computation, so 10 assertions meant 10
+  // unnecessary round-trips. Suites that need a FRESH read each time
   // (STATS_INCREMENT round-trip, computeSavings) keep calling the shared
   // GS() directly — only this shape-check suite caches.
   let cached = null;
@@ -304,11 +304,19 @@ describe('computeSavings — formula consistency', () => {
 });
 
 describe('STATS_INCREMENT — round-trip', () => {
-  // Snapshot before mutating so we can restore session counters when done.
-  // Running diagnostics resets the current session scope — acceptable since
-  // this suite is dev-only and session stats are ephemeral by design.
-  it('snapshot session before increments', async () => {
-    await GS(); // ensure stats are flushed to local before we begin
+  // Snapshot before mutating so BOTH scopes can be restored when done — the
+  // increments land in lifetime too, and only resetting session used to leave
+  // ~25 fake events in the user's all-time totals on every diagnostics run.
+  // GET_STATS overlays the SW's unflushed hot buffer, so this is the full total.
+  let snapshot = null;
+  // #9 — if the popup closes mid-suite, the awaited restore below never runs.
+  // Best-effort net: zero the session scope so fabricated test counts aren't
+  // left on the user's displayed session stats.
+  let unguard = () => {};
+  it('snapshot stats before increments', async () => {
+    snapshot = (await GS()).stats;
+    expect(!!snapshot).toBeTruthy();
+    unguard = withCleanupGuard(() => chrome.runtime.sendMessage({ type: 'RESET_STATS', scope: 'session' }));
   });
 
   it('blockedRequests propagates', async () => {
@@ -357,8 +365,12 @@ describe('STATS_INCREMENT — round-trip', () => {
     expect(after - before).toBe(0);
   });
 
-  it('reset session counters after increment tests', async () => {
+  it('restore stats after increment tests', async () => {
+    // RESET_STATS flushes the SW's hot buffer (which holds the test increments)
+    // into storage first; then the pre-test snapshot overwrites both scopes.
     await chrome.runtime.sendMessage({ type: 'RESET_STATS', scope: 'session' });
+    if (snapshot) await chrome.storage.local.set({ stats: snapshot });
+    unguard();
   });
 });
 
@@ -397,24 +409,33 @@ describe('Settings persistence (local — 1.1.0 R9)', () => {
   });
 });
 
-describe('Whitelist storage', () => {
-  it('add, read back, clean up', async () => {
-    // 1.1.3 G4: use UPDATE_SETTINGS (which runs validateSettings) and a
-    // RFC-2606 .example host so the value survives validation. try/finally
-    // guarantees cleanup even if the assertion throws.
+// Sets one test host's site rule for the duration of `fn`, then puts back
+// whatever rule that host had. Only that host is touched — the user's other
+// site rules are never rewritten. Guarded so a popup closed mid-test still
+// restores it.
+async function withSiteRule(host, rule, fn) {
+  const original = (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).settings;
+  const prior = (original.siteRules || {})[host] || null;
+  const restore = () => chrome.runtime.sendMessage({ type: 'SET_SITE_RULE', host, rule: prior });
+  const unguard = withCleanupGuard(restore);
+  try {
+    const reply = await chrome.runtime.sendMessage({ type: 'SET_SITE_RULE', host, rule });
+    expect(reply.ok).toBeTruthy();
+    await fn();
+  } finally {
+    unguard();
+    await restore();
+  }
+}
+
+describe('Site rules storage', () => {
+  it('pause a site, read back, clean up', async () => {
+    // RFC-2606 .example host so the value survives validation.
     const TEST_HOST = 'pttf-test.example';
-    const original = (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).settings;
-    const restore = () => chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: original });
-    const unguard = withCleanupGuard(restore);
-    try {
-      const withHost = { ...original, whitelist: [...(original.whitelist || []), TEST_HOST] };
-      await chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: withHost });
+    await withSiteRule(TEST_HOST, { paused: true }, async () => {
       const readBack = (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).settings;
-      expect(readBack.whitelist.includes(TEST_HOST)).toBeTruthy();
-    } finally {
-      unguard();
-      await restore();
-    }
+      expect(readBack.siteRules[TEST_HOST].paused).toBe(true);
+    });
   });
 });
 
@@ -433,17 +454,17 @@ describe('Site killers (R5)', () => {
 describe('UPDATE_SETTINGS validation (1.1.2 A4)', () => {
   // QUALITY-09 — restore in try/finally so a failed assertion can't leave the
   // user's real settings stuck in the synthetic test state.
-  it('non-array whitelist coerces to empty array', async () => {
+  it('malformed siteRules keeps the stored rules', async () => {
     const original = (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).settings;
     const restore = () => chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: original });
     const unguard = withCleanupGuard(restore);
     try {
       await chrome.runtime.sendMessage({
         type: 'UPDATE_SETTINGS',
-        settings: { ...original, whitelist: 'not-an-array' }
+        settings: { ...original, siteRules: 'not-an-object' }
       });
       const readBack = (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).settings;
-      expect(Array.isArray(readBack.whitelist)).toBeTruthy();
+      expect(JSON.stringify(readBack.siteRules)).toBe(JSON.stringify(original.siteRules));
     } finally {
       unguard();
       await restore();
@@ -498,47 +519,28 @@ describe('GET_CONTENT_SETTINGS (1.1.2 A1)', () => {
     expect(typeof reply.detail.jsThrottleEnabled).toBe('boolean');
     expect(Array.isArray(reply.detail.siteKillers)).toBeTruthy();
   });
-  it('whitelisted host returns siteKillers: [] and all feature flags false', async () => {
-    const original = (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).settings;
-    const restore = () => chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: original });
-    // try/finally — without it, a throwing GET_CONTENT_SETTINGS call skipped
-    // the UPDATE_SETTINGS(original) cleanup and left TEST_HOST permanently
-    // whitelisted for the rest of the session.
-    const unguard = withCleanupGuard(restore);
-    try {
-      const withHost = { ...original, whitelist: [...(original.whitelist || []), TEST_HOST] };
-      await chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: withHost });
+  it('paused host returns siteKillers: [] and all feature flags false', async () => {
+    await withSiteRule(TEST_HOST, { paused: true }, async () => {
       const reply = await chrome.runtime.sendMessage({
         type: 'GET_CONTENT_SETTINGS', host: TEST_HOST
       });
       expect(reply.detail.siteKillers.length).toBe(0);
       expect(reply.detail.jsThrottleEnabled).toBe(false);
       expect(reply.detail.imageLazyEnabled).toBe(false);
-    } finally {
-      unguard();
-      await restore();
-    }
+    });
   });
 });
 
 describe('Boost reasons (1.1.2 B5)', () => {
   const TEST_HOST = 'pttf-test.example';
-  it('BOOST_TAB on a whitelisted host returns reason=whitelisted', async () => {
-    const original = (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).settings;
-    const restore = () => chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: original });
-    const unguard = withCleanupGuard(restore);
-    try {
-      const withHost = { ...original, whitelist: [...(original.whitelist || []), TEST_HOST] };
-      await chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: withHost });
+  it('BOOST_TAB on a paused host returns reason=whitelisted', async () => {
+    await withSiteRule(TEST_HOST, { paused: true }, async () => {
       const reply = await chrome.runtime.sendMessage({
         type: 'BOOST_TAB', host: TEST_HOST, tabId: 999999
       });
       expect(reply.ok).toBe(false);
       expect(reply.reason).toBe('whitelisted');
-    } finally {
-      unguard();
-      await restore();
-    }
+    });
   });
 });
 
@@ -585,8 +587,11 @@ describe('Cloud sync purge (1.1.3 B1)', () => {
     const original = (await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' })).settings;
     if (!original.useCloudSync) return;
     const syncBefore = await chrome.storage.sync.get(null);
+    const TEST_HOST = 'pttf-sync-test.example';
+    const prior = (original.siteRules || {})[TEST_HOST] || null;
     const restore = async () => {
-      await chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: original });
+      await chrome.runtime.sendMessage({ type: 'SET_SITE_RULE', host: TEST_HOST, rule: prior });
+      await chrome.runtime.sendMessage({ type: 'UPDATE_SETTINGS', settings: { ...original, siteRules: undefined } });
       try { await chrome.storage.sync.clear(); } catch (e) {}
       if (Object.keys(syncBefore).length > 0) {
         try { await chrome.storage.sync.set(syncBefore); } catch (e) {}
@@ -594,20 +599,17 @@ describe('Cloud sync purge (1.1.3 B1)', () => {
     };
     const unguard = withCleanupGuard(restore);
     try {
-      const TEST_HOST = 'pttf-sync-test.example';
+      await chrome.runtime.sendMessage({ type: 'SET_SITE_RULE', host: TEST_HOST, rule: { paused: true } });
       await chrome.runtime.sendMessage({
         type: 'UPDATE_SETTINGS',
-        settings: { ...original, useCloudSync: true, syncHostsToCloud: true,
-                    whitelist: [...(original.whitelist || []), TEST_HOST] }
+        settings: { ...original, siteRules: undefined, useCloudSync: true, syncHostsToCloud: true }
       });
       await chrome.runtime.sendMessage({
         type: 'UPDATE_SETTINGS',
-        settings: { ...original, useCloudSync: true, syncHostsToCloud: false,
-                    whitelist: [...(original.whitelist || []), TEST_HOST] }
+        settings: { ...original, siteRules: undefined, useCloudSync: true, syncHostsToCloud: false }
       });
       const syncAfter = await chrome.storage.sync.get('settings');
-      const haveWl = syncAfter.settings && Array.isArray(syncAfter.settings.whitelist);
-      expect(!haveWl).toBeTruthy();
+      expect(!(syncAfter.settings && syncAfter.settings.siteRules)).toBeTruthy();
     } finally {
       unguard();
       await restore();

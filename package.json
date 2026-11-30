@@ -1,0 +1,16 @@
+{
+  "name": "potatofy",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Dev tooling for the Potatofy Chromium extension (tests, CI). Not needed to load the extension.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/unit/",
+    "test:e2e": "node --test --test-concurrency=1 tests/e2e/",
+    "benchmark": "node scripts/benchmark.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}

@@ -1,7 +1,7 @@
 [
   {
     "id": 100,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -9,9 +9,6 @@
         "fonts.gstatic.com",
         "use.typekit.net",
         "p.typekit.net",
-        "kit.fontawesome.com",
-        "use.fontawesome.com",
-        "ka-f.fontawesome.com",
         "cloud.typography.com",
         "fast.fonts.net",
         "fonts.net",
@@ -23,11 +20,47 @@
     }
   },
   {
-    "id": 101,
-    "priority": 1,
-    "action": { "type": "block" },
+    "id": 110,
+    "priority": 11,
+    "action": { "type": "allow" },
     "condition": {
-      "requestDomains": ["cdn.jsdelivr.net", "cdnjs.cloudflare.com"],
+      "urlFilter": "||fonts.googleapis.com/icon",
+      "resourceTypes": ["stylesheet"]
+    }
+  },
+  {
+    "id": 111,
+    "priority": 11,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "||fonts.googleapis.com/css*family=Material",
+      "resourceTypes": ["stylesheet"]
+    }
+  },
+  {
+    "id": 112,
+    "priority": 11,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "||fonts.gstatic.com/s/material",
+      "resourceTypes": ["font"]
+    }
+  },
+  {
+    "id": 113,
+    "priority": 11,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "||fonts.gstatic.com/s/googlematerialicons",
+      "resourceTypes": ["font"]
+    }
+  },
+  {
+    "id": 114,
+    "priority": 11,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "||fonts.gstatic.com/s/googlesymbols",
       "resourceTypes": ["font"]
     }
   }

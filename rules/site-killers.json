@@ -3,8 +3,6 @@
     "ytd-watch-next-secondary-results-renderer",
     "ytd-comments#comments",
     "ytd-merch-shelf-renderer",
-    "ytd-engagement-panel-section-list-renderer",
-    "ytd-popup-container",
     "#chat-container",
     "ytd-promoted-sparkles-web-renderer",
     "ytd-display-ad-renderer",
@@ -20,21 +18,17 @@
     "shreddit-async-loader[bundlename='recent_pages']",
     "shreddit-async-loader[bundlename='community_highlight_carousel']",
     "shreddit-comments-page-ad",
-    "faceplate-tracker[source*='ad']",
     "shreddit-sidebar-nav",
     "div[id^='shreddit-trending-searches']"
   ],
   "old.reddit.com": [
-    "div.side",
     "div.promotedlink"
   ],
   "twitter.com": [
-    "div[data-testid='sidebarColumn']",
     "div[aria-label='Timeline: Trending now']",
     "div[data-testid='placementTracking']"
   ],
   "x.com": [
-    "div[data-testid='sidebarColumn']",
     "div[aria-label='Timeline: Trending now']",
     "div[data-testid='placementTracking']"
   ],

@@ -12,30 +12,53 @@
       <img class="popup-logo" src="../icons/icon48.png" alt="" width="32" height="32">
       <div class="popup-title">
         <strong>Potato<em>fy</em></strong>
-        <span>guarding your potato</span>
+        <span id="preset-name">guarding your potato</span>
       </div>
+      <button id="open-options" class="btn-pill btn-mini popup-settings-btn" type="button">Settings</button>
     </header>
+
+    <button id="setup-banner" class="setup-banner" type="button" hidden>Finish setting up Potatofy</button>
+
+    <section class="preset-bar" aria-label="Preset">
+      <div id="preset-control"></div>
+    </section>
+
+    <section class="site-panel" aria-labelledby="current-hostname">
+      <div class="site-head">
+        <h2 id="current-hostname" class="site-host">—</h2>
+        <span id="site-status" class="site-status"></span>
+      </div>
+      <p id="page-counts" class="page-counts"></p>
+      <div class="site-actions">
+        <button id="pause-btn" class="btn-pill btn-ghost" type="button" disabled>Pause on this site</button>
+        <button id="boost-tab-btn" class="btn-pill btn-primary" type="button" disabled>Boost <em>this tab</em></button>
+      </div>
+      <details id="site-settings" class="site-settings">
+        <summary>Settings for this site <span id="site-change-count" class="meta-count"></span></summary>
+        <div id="site-editor"></div>
+      </details>
+    </section>
 
     <section class="popup-stats">
       <div class="popup-stats-head">
         <span class="popup-stats-label">
-          <select id="stats-scope" class="stats-scope" aria-label="Stats scope">
-            <option value="session">this session</option>
-            <option value="lifetime">all-time</option>
+          <select id="stats-scope" class="stats-scope" aria-label="Stats period">
+            <option value="session">Saved this session</option>
+            <option value="lifetime">Saved all-time</option>
           </select>
         </span>
         <span class="popup-stats-chip">live</span>
       </div>
       <div class="popup-stat-row">
-        <span>RAM saved</span>
+        <span>Memory</span>
         <span class="num accent" id="stat-ram">—</span>
       </div>
       <div class="popup-stat-row">
-        <span>Bandwidth saved</span>
+        <span>Data</span>
         <span class="num" id="stat-bw">—</span>
       </div>
       <div class="popup-stat-row">
-        <span>Time saved</span>
+        <span>Processing time</span>
         <span class="num" id="stat-cpu">—</span>
       </div>
       <div class="popup-stat-row">
@@ -43,269 +66,21 @@
         <span class="num" id="stat-req">—</span>
       </div>
       <div class="popup-stat-row">
-        <span>3rd-party blocked</span>
+        <span>Other sites' files blocked</span>
         <span class="num warn" id="stat-3p">—</span>
       </div>
       <div class="popup-stat-row">
-        <span>Tabs discarded</span>
+        <span>Tabs unloaded</span>
         <span class="num" id="stat-tabs">—</span>
       </div>
-      <button id="stats-reset" class="stats-reset" type="button">Reset</button>
-    </section>
-
-    <section class="site-panel">
-      <div class="site-head">
-        <span class="eyebrow">Current site</span>
-        <span id="current-hostname" class="site-host">—</span>
-      </div>
-      <div class="site-actions">
-        <button id="whitelist-btn" class="btn-pill btn-ghost" disabled>Whitelist</button>
-        <button id="boost-tab-btn" class="btn-pill btn-primary" disabled>Boost <em>this tab</em></button>
+      <div class="popup-stats-actions">
+        <button id="discard-now-btn" class="btn-pill btn-mini" type="button">Unload idle tabs now</button>
+        <button id="stats-reset" class="stats-reset" type="button">Reset</button>
       </div>
     </section>
 
-    <details class="section" data-section="standard" open>
-      <summary>
-        <span class="section-name">Stand<em>ard</em></span>
-        <span class="section-meta" data-meta-for="standard"></span>
-      </summary>
-      <div class="popup-toggles">
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-blocking">Block trackers &amp; ads</label>
-            <p>Drops analytics, ads, fonts at the network layer.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-blocking"><span class="sw"></span></label>
-        </div>
-
-        <div class="popup-toggle popup-toggle--expand">
-          <div class="popup-toggle-text">
-            <label for="toggle-suspend">Suspend idle tabs</label>
-            <p>Discards tabs after the chosen idle time.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-suspend"><span class="sw"></span></label>
-        </div>
-        <div class="sub-controls">
-          <label class="inline-row">
-            <span>Discard after</span>
-            <select id="idle-threshold" class="threshold-select">
-              <option value="1">1 min</option>
-              <option value="3">3 min</option>
-              <option value="5">5 min</option>
-              <option value="10">10 min</option>
-              <option value="15">15 min</option>
-              <option value="30">30 min</option>
-            </select>
-          </label>
-          <button id="discard-now-btn" class="btn-pill btn-mini" type="button">Discard idle now</button>
-        </div>
-
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-throttle">Freeze background JS</label>
-            <p>Stops timers and animations on hidden tabs.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-throttle"><span class="sw"></span></label>
-        </div>
-
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-image-lazy">Lazy-load images</label>
-            <p>Adds <code>loading=lazy</code> and <code>fetchpriority=low</code>.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-image-lazy"><span class="sw"></span></label>
-        </div>
-
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-animation">Kill heavy animations</label>
-            <p>Disables CSS animations and transitions site-wide.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-animation"><span class="sw"></span></label>
-        </div>
-
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-autoplay">Kill autoplay media</label>
-            <p>Strips <code>autoplay</code> from videos and audio.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-autoplay"><span class="sw"></span></label>
-        </div>
-
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-prefetch">Strip prefetch hints</label>
-            <p>Removes <code>preload</code>, <code>prefetch</code>, <code>preconnect</code>.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-prefetch"><span class="sw"></span></label>
-        </div>
-
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-video">Pause background videos</label>
-            <p>Pauses <code>&lt;video&gt;</code> on hidden tabs.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-video"><span class="sw"></span></label>
-        </div>
-      </div>
-    </details>
-
-    <details class="section section--max" data-section="max">
-      <summary>
-        <span class="section-name">Maximum <em>savings</em></span>
-        <span class="section-meta" data-meta-for="max"></span>
-      </summary>
-      <div class="popup-toggles">
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-3p-script">Block 3rd-party scripts</label>
-            <p>Drops every script not from the page's own domain. May break sites.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-3p-script"><span class="sw"></span></label>
-        </div>
-
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-foreground-potato">Foreground potato mode</label>
-            <p>Also blocks 3rd-party images everywhere.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-foreground-potato"><span class="sw"></span></label>
-        </div>
-
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-site-killers">Site-specific killers</label>
-            <p>Hides DOM bloat on YouTube, Reddit, Twitter, Facebook…</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-site-killers"><span class="sw"></span></label>
-        </div>
-
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-video-preload">Defer video loading</label>
-            <p><code>preload=none</code> on every video; loads only on play.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-video-preload"><span class="sw"></span></label>
-        </div>
-
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-image-lq">Low-quality images</label>
-            <p>Strips <code>srcset</code>. Can backfire on HiDPI.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-image-lq"><span class="sw"></span></label>
-        </div>
-      </div>
-    </details>
-
-    <details class="section" data-section="memory">
-      <summary>
-        <span class="section-name">Memory <em>pressure</em></span>
-        <span class="section-meta" data-meta-for="memory"></span>
-      </summary>
-      <div class="popup-toggles">
-        <div class="popup-toggle popup-toggle--expand">
-          <div class="popup-toggle-text">
-            <label for="toggle-pressure">Auto-discard on low RAM</label>
-            <p>Discards idle tabs when free memory dips.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-pressure"><span class="sw"></span></label>
-        </div>
-        <div class="sub-controls">
-          <label class="inline-row">
-            <span>Trigger below</span>
-            <select id="pressure-threshold" class="threshold-select">
-              <option value="200">200 MB free</option>
-              <option value="350">350 MB free</option>
-              <option value="500">500 MB free</option>
-              <option value="750">750 MB free</option>
-              <option value="1000">1 GB free</option>
-              <option value="1500">1.5 GB free</option>
-            </select>
-          </label>
-        </div>
-      </div>
-    </details>
-
-    <details class="section" data-section="site">
-      <summary>
-        <span class="section-name">Per-site &amp; <em>storage</em></span>
-        <span class="section-meta" data-meta-for="site"></span>
-      </summary>
-      <div class="popup-toggles">
-        <div class="site-kill-actions">
-          <button id="kill-js-btn" class="btn-pill btn-ghost" disabled>Kill JS here</button>
-          <button id="kill-img-btn" class="btn-pill btn-ghost" disabled>Kill images here</button>
-        </div>
-
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-cloud-sync">Sync settings to Google</label>
-            <p>Syncs feature toggles only. Site lists stay on this device.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-cloud-sync"><span class="sw"></span></label>
-        </div>
-
-        <div class="popup-toggle">
-          <div class="popup-toggle-text">
-            <label for="toggle-sync-hosts">Also sync site lists</label>
-            <p>Whitelist + potato-mode hosts will be stored in Google's cloud.</p>
-          </div>
-          <label class="sw-wrap"><input type="checkbox" id="toggle-sync-hosts"><span class="sw"></span></label>
-        </div>
-
-        <details class="nested-list" data-section="whitelist-nested">
-          <summary>Whitelisted sites <span id="whitelist-count" class="meta-count">0</span></summary>
-          <ul id="whitelist-list" class="host-list"></ul>
-        </details>
-
-        <details class="nested-list" data-section="potato-nested">
-          <summary>Potato-mode sites <span id="potato-count" class="meta-count">0</span></summary>
-          <ul id="potato-list" class="host-list"></ul>
-        </details>
-      </div>
-    </details>
-
-    <details class="section section--diag" data-section="diag">
-      <summary>
-        <span class="section-name"><em>Diagnostics</em></span>
-      </summary>
-      <div class="popup-toggles">
-        <button id="run-tests-btn" class="btn-pill btn-mini" type="button">Run diagnostics</button>
-        <div id="test-results" class="test-results hidden"></div>
-      </div>
-    </details>
-
   </div>
 
-  <!-- Privacy Policy Accept Modal (shown on first-run) -->
-  <div id="privacy-modal" class="modal" style="display: none;">
-    <div class="modal-backdrop"></div>
-    <div class="modal-box">
-      <div class="modal-content">
-        <h2>Privacy Policy</h2>
-        <p>Potatofy respects your privacy. Before you start, please review our privacy policy:</p>
-        <ul class="privacy-highlights">
-          <li>✓ No analytics, telemetry, or tracking</li>
-          <li>✓ Settings stored locally on your device</li>
-          <li>✓ Optional cloud sync (off by default)</li>
-          <li>✓ Open source — audit the code on GitHub</li>
-        </ul>
-        <a href="https://funnykid7.github.io/Potatofy-extension/privacy.html" target="_blank" rel="noopener noreferrer" class="btn-pill btn-primary btn-full">
-          Read Full Privacy Policy
-        </a>
-      </div>
-      <div class="modal-footer">
-        <label class="consent-checkbox">
-          <input type="checkbox" id="privacy-accept-check" />
-          <span>I've read and accept the privacy policy</span>
-        </label>
-        <button id="privacy-accept-btn" class="btn-pill btn-primary" disabled>Accept & Continue</button>
-      </div>
-    </div>
-  </div>
-
-  <script type="module" src="tests.js"></script>
   <script type="module" src="popup.js"></script>
 </body>
 </html>

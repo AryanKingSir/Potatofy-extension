@@ -15,7 +15,6 @@ npm-debug.log*
 
 # Node (if tooling ever lands)
 node_modules/
-package-lock.json
 yarn.lock
 
 # Build / packaging output
@@ -41,3 +40,10 @@ potatofy_audit_report.md
 PROJECT.md
 .agents/
 bugs.md
+
+# Dev tooling output
+.cache/
+test-results/
+playwright-report/
+benchmark-results/
+.playwright-mcp/
