@@ -57,6 +57,10 @@ async function bootstrap(isStartup, installReason) {
   // is safe.
   try { await setupAlarms(); } catch (e) { console.warn('[Potatofy] setupAlarms failed:', e); }
 
+  // Settings already on this device = someone who has used Potatofy before,
+  // whatever reason Chrome reports (an unpacked copy loaded from a new folder
+  // arrives as 'install' with its old storage intact).
+  const returningUser = !!(await chrome.storage.local.get('settings')).settings;
   await migrateLegacySync();
   // A first install with nothing stored (and nothing imported from cloud sync
   // above) starts from the preset suggested for this device's RAM.
@@ -101,21 +105,21 @@ async function bootstrap(isStartup, installReason) {
   }
   updateBadge();
   if (!isStartup) {
-    try { await maybeShowOnboarding(installReason); }
+    try { await maybeShowOnboarding(installReason, returningUser); }
     catch (e) { console.warn('[Potatofy] could not open the welcome page:', e); }
   }
 }
 
-// Opens the welcome page on a fresh install, or What's New on an update into
-// a new major version — once per major version (an uninstall clears the
-// marker along with everything else in storage).
-async function maybeShowOnboarding(reason) {
+// Opens the welcome page for a new user, or What's New for a returning one
+// after an install/update into a new major version — once per major version
+// (an uninstall clears the marker along with everything else in storage).
+async function maybeShowOnboarding(reason, returningUser) {
   if (reason !== 'install' && reason !== 'update') return;
   const major = String(chrome.runtime.getManifest().version || '').split('.')[0];
   const { onboardingShownMajor } = await chrome.storage.local.get('onboardingShownMajor');
   if (onboardingShownMajor === major) return;
   await chrome.storage.local.set({ onboardingShownMajor: major });
-  const mode = reason === 'install' ? 'install' : 'update';
+  const mode = returningUser ? 'update' : 'install';
   await chrome.tabs.create({ url: chrome.runtime.getURL(`onboarding/onboarding.html?mode=${mode}`) });
 }
 
