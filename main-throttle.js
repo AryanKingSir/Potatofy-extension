@@ -282,10 +282,11 @@
   }
 
   function shadowedCancelIdleCallback(id) {
-    if (mapDelete(pendingIdleCallbacks, id)) { maybeReleaseCancelOverrides(); return; }
-    if (mapHas(rescheduledIdleCallbacks, id)) {
-      forwardCancel(savedCIC, _cancelIdleCallback, mapGet(rescheduledIdleCallbacks, id));
-      mapDelete(rescheduledIdleCallbacks, id);
+    const key = Number(id); // see shadowedClearTimeout (BUG-71)
+    if (mapDelete(pendingIdleCallbacks, key)) { maybeReleaseCancelOverrides(); return; }
+    if (mapHas(rescheduledIdleCallbacks, key)) {
+      forwardCancel(savedCIC, _cancelIdleCallback, mapGet(rescheduledIdleCallbacks, key));
+      mapDelete(rescheduledIdleCallbacks, key);
       maybeReleaseCancelOverrides();
       return;
     }
@@ -350,6 +351,11 @@
         return id;
       }
     }
+    // Reached through a reference the page captured while we were installed,
+    // after removeIntervalOverrides() restored the native clearInterval: don't
+    // track it — the page clears it natively, and a lingering entry would be
+    // "resumed" (resurrected) on the next hide/show once throttling is back on.
+    if (!intervalOverridesActive) return callThrough(savedSetInterval, _setInterval, [fn, delay, ...args]);
     const zone = currentZone();
     const nativeId = callThrough(savedSetInterval, _setInterval, [fn, delay, ...args]);
     mapSet(activeIntervals, nativeId, { fn, args, delay, nativeId, zone, lastRun: Date.now() });
@@ -679,6 +685,15 @@
     }
     maybeReleaseCancelOverrides();
   }
+
+  // #12 — capture setInterval from document_start, before the settings
+  // round-trip (content script → SW → postMessage) lands. Otherwise an interval
+  // the page creates in that window is never tracked and can't be paused when
+  // the tab is hidden. clearInterval is installed with it so tracked entries
+  // are removed on clear. The first message corrects this: if throttling is
+  // off, sync() removes both and forgets the tracked native intervals.
+  installIntervalOverrides();
+  installCancelOverrides();
 
   document.addEventListener('visibilitychange', sync);
 

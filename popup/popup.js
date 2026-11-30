@@ -60,15 +60,17 @@ async function getActiveTab() {
   return tab || null;
 }
 
-async function getActiveHostname() {
+// Returns { tabId, hostname } without touching module state, so callers can
+// commit both together (after their own staleness check — #14).
+async function getActiveSite() {
   const tab = await getActiveTab();
-  currentTabId = tab && Number.isFinite(tab.id) ? tab.id : null;
-  if (!tab || !tab.url) return null;
+  const tabId = tab && Number.isFinite(tab.id) ? tab.id : null;
+  if (!tab || !tab.url) return { tabId, hostname: null };
   try {
     const url = new URL(tab.url);
-    if (!['http:', 'https:'].includes(url.protocol)) return null;
-    return normalizeHost(url.hostname);
-  } catch { return null; }
+    if (!['http:', 'https:'].includes(url.protocol)) return { tabId, hostname: null };
+    return { tabId, hostname: normalizeHost(url.hostname) };
+  } catch { return { tabId, hostname: null }; }
 }
 
 // Mirrors service-worker.js's isHostWhitelisted — a plain `.includes()`
@@ -394,6 +396,14 @@ function bindSectionPersist() {
       }, 300);
     });
   }
+  // #2 — the popup is torn down the moment it loses focus, so a toggle made in
+  // the last 300ms never got written. Flush the pending write (best-effort).
+  window.addEventListener('pagehide', () => {
+    if (!sectionPersistTimer) return;
+    clearTimeout(sectionPersistTimer);
+    sectionPersistTimer = null;
+    chrome.storage.session.set({ [SECTION_STATE_KEY]: sectionState }).catch(() => {});
+  });
 }
 
 // ---------- Stats (P4: push-based via storage.onChanged) ----------
@@ -636,14 +646,19 @@ function bindSiteActions() {
     }, 1800);
   });
 
+  // #1 — both potato handlers use `host`, the site active at click time. The
+  // tab can switch (bindTabActivation reassigns currentHostname) while the
+  // request is in flight; re-reading the live variable afterwards wrote this
+  // result into the NEW site's entry.
   els.killJsBtn.addEventListener('click', async () => {
-    if (!currentHostname) return;
-    const current = (currentSettings.potatoSites || {})[currentHostname] || { js: false, img: false };
+    const host = currentHostname;
+    if (!host) return;
+    const current = (currentSettings.potatoSites || {})[host] || { js: false, img: false };
     const nextJs = !current.js;
     els.killJsBtn.disabled = true;
     try {
       const reply = await chrome.runtime.sendMessage({
-        type: 'TOGGLE_POTATO_SITE', host: currentHostname, js: nextJs
+        type: 'TOGGLE_POTATO_SITE', host, js: nextJs
       });
       if (!reply || !reply.ok) throw new Error('save failed');
       // Optimistically update in-memory state instead of loadSettings(),
@@ -652,8 +667,8 @@ function bindSiteActions() {
       // storage.onChanged listener corrected it a moment later.
       const sites = { ...(currentSettings.potatoSites || {}) };
       const next = { js: nextJs, img: current.img };
-      if (!next.js && !next.img) delete sites[currentHostname];
-      else sites[currentHostname] = next;
+      if (!next.js && !next.img) delete sites[host];
+      else sites[host] = next;
       currentSettings.potatoSites = sites;
       renderAll();
       // contentSettings only apply to the next page load.
@@ -661,24 +676,27 @@ function bindSiteActions() {
     } catch (e) {
       showToast('Failed to save — please try again');
     } finally {
-      els.killJsBtn.disabled = isHostWhitelisted(currentHostname, currentSettings.whitelist);
+      // Recompute button state for whatever site is current NOW (it may be
+      // a different tab, or a non-http page where the buttons must stay off).
+      renderWhitelistButton();
     }
   });
 
   els.killImgBtn.addEventListener('click', async () => {
-    if (!currentHostname) return;
-    const current = (currentSettings.potatoSites || {})[currentHostname] || { js: false, img: false };
+    const host = currentHostname; // #1 — see killJsBtn
+    if (!host) return;
+    const current = (currentSettings.potatoSites || {})[host] || { js: false, img: false };
     const nextImg = !current.img;
     els.killImgBtn.disabled = true;
     try {
       const reply = await chrome.runtime.sendMessage({
-        type: 'TOGGLE_POTATO_SITE', host: currentHostname, img: nextImg
+        type: 'TOGGLE_POTATO_SITE', host, img: nextImg
       });
       if (!reply || !reply.ok) throw new Error('save failed');
       const sites = { ...(currentSettings.potatoSites || {}) };
       const next = { js: current.js, img: nextImg };
-      if (!next.js && !next.img) delete sites[currentHostname];
-      else sites[currentHostname] = next;
+      if (!next.js && !next.img) delete sites[host];
+      else sites[host] = next;
       currentSettings.potatoSites = sites;
       renderAll();
       // contentSettings only apply to the next page load.
@@ -686,7 +704,7 @@ function bindSiteActions() {
     } catch (e) {
       showToast('Failed to save — please try again');
     } finally {
-      els.killImgBtn.disabled = isHostWhitelisted(currentHostname, currentSettings.whitelist);
+      renderWhitelistButton();
     }
   });
 }
@@ -729,8 +747,9 @@ function bindTabActivation() {
   let refreshSeq = 0;
   const refreshSite = async () => {
     const seq = ++refreshSeq;
-    const hostname = await getActiveHostname();
+    const { tabId, hostname } = await getActiveSite();
     if (seq !== refreshSeq) return; // superseded by a newer call
+    currentTabId = tabId;
     currentHostname = hostname;
     els.hostname.textContent = currentHostname || 'unavailable';
     renderWhitelistButton();
@@ -918,7 +937,7 @@ let _statsPollTimer = null;
 async function initPopup() {
   if (_initPromise) return _initPromise;
   _initPromise = (async () => {
-    currentHostname = await getActiveHostname();
+    ({ tabId: currentTabId, hostname: currentHostname } = await getActiveSite());
     els.hostname.textContent = currentHostname || 'unavailable';
     await loadSettings();
     await restoreSectionState();

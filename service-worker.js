@@ -576,6 +576,10 @@ function scheduleStatsHotPersist() {
 }
 
 async function flushStatsHotToLocal() {
+  // #6 — same guard as bufferIncrement (QA-03): an alarm-woken flush must not
+  // run its own rehydrateStatsHot() concurrently with _wakeReady's, or the
+  // slower one overwrites statsHot with the pre-flush snapshot (double count).
+  await _wakeReady;
   return withLock('stats-flush', async () => {
     if (!statsHotRehydrated) await rehydrateStatsHot();
     let any = false;
@@ -1189,13 +1193,21 @@ function nextBoostRuleIds() {
     }
     if (!inUse) return { ids: [base, base + 1, base + 2], evictedIds: [] };
   }
-  // 1.1.3 — All 33 slots held. Evict the oldest (Map preserves insertion
-  // order) AND reuse its own base offset for the new allocation. The previous
+  // 1.1.3 — All 33 slots held. Evict the least-recently-boosted entry AND
+  // reuse its own base offset for the new allocation. The previous
   // code advanced boostRuleCounter by +3 after 33 iterations, which lands on
   // (pre_loop + 3) % 99 — typically slot 0, even when the evicted slot was
   // slot K ≠ 0. That caused "rule already exists" failures after a SW
   // rehydration where the oldest Map entry was not at slot 0 (Code.HIGH.5).
-  const oldestKey = boostedTabs.keys().next().value;
+  // #16 — evict the least-recently BOOSTED entry (by its `at` stamp), not the
+  // first in Map order: a re-boost updates its key in place without moving it,
+  // and the session-storage round-trip re-orders keys by ascending tab id.
+  let oldestKey;
+  let oldestAt = Infinity;
+  for (const [k, v] of boostedTabs) {
+    const at = Number(v && v.at) || 0;
+    if (at < oldestAt) { oldestAt = at; oldestKey = k; }
+  }
   let evictedIds = [];
   if (oldestKey !== undefined) {
     const info = boostedTabs.get(oldestKey);
@@ -1340,7 +1352,7 @@ async function boostTab(tabId, host) {
 
     try {
       await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds, addRules });
-      boostedTabs.set(tabId, { ruleIds: ids, host: claim });
+      boostedTabs.set(tabId, { ruleIds: ids, host: claim, at: Date.now() });
       boostedTabsDirty = true;
       await persistBoostedTabs();
       try { await chrome.tabs.reload(tabId); } catch (e) {}
@@ -1382,6 +1394,10 @@ async function clearBoostForTab(tabId) {
   // arrives WHILE a boost is mid-install runs AFTER the install commits to
   // boostedTabs (instead of finding it empty, no-op'ing, and leaving rules
   // orphaned on a tab that has navigated away).
+  // #13 — and wait for rehydrateBoostedTabs() first, like boostTab and
+  // GET_BOOST_STATUS: right after a SW wake boostedTabs is still empty, so the
+  // clear silently no-op'd and left the tab-scoped block rules installed.
+  await _wakeReady;
   return withLock('dnr', () => clearBoostForTabLocked(tabId));
 }
 
@@ -1398,6 +1414,7 @@ async function maybeClearBoostOnNavigation(tabId, newUrl) {
   // boost still installing for this tab has committed to boostedTabs before we
   // read it. The old code read boostedTabs unlocked and returned early when the
   // install hadn't landed yet, leaving the boost active after navigation.
+  await _wakeReady; // #13 — see clearBoostForTab
   await withLock('dnr', async () => {
     const info = boostedTabs.get(tabId);
     if (!info) return;

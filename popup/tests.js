@@ -309,9 +309,14 @@ describe('STATS_INCREMENT — round-trip', () => {
   // ~25 fake events in the user's all-time totals on every diagnostics run.
   // GET_STATS overlays the SW's unflushed hot buffer, so this is the full total.
   let snapshot = null;
+  // #9 — if the popup closes mid-suite, the awaited restore below never runs.
+  // Best-effort net: zero the session scope so fabricated test counts aren't
+  // left on the user's displayed session stats.
+  let unguard = () => {};
   it('snapshot stats before increments', async () => {
     snapshot = (await GS()).stats;
     expect(!!snapshot).toBeTruthy();
+    unguard = withCleanupGuard(() => chrome.runtime.sendMessage({ type: 'RESET_STATS', scope: 'session' }));
   });
 
   it('blockedRequests propagates', async () => {
@@ -365,6 +370,7 @@ describe('STATS_INCREMENT — round-trip', () => {
     // into storage first; then the pre-test snapshot overwrites both scopes.
     await chrome.runtime.sendMessage({ type: 'RESET_STATS', scope: 'session' });
     if (snapshot) await chrome.storage.local.set({ stats: snapshot });
+    unguard();
   });
 });
 

@@ -2,7 +2,7 @@
 
 A Chromium MV3 extension that aggressively trims memory, GPU, and network overhead so a Raspberry Pi (or any low-spec box) can browse the modern web without melting.
 
-**Website:** [funnykid7.github.io/Potatofy-extension](https://funnykid7.github.io/Potatofy-extension/) · **License:** GPLv3
+**Website:** [aryankingsir.github.io/Potatofy-extension](https://aryankingsir.github.io/Potatofy-extension/) · **License:** GPLv3
 
 ---
 
@@ -12,7 +12,7 @@ Measured on a Raspberry Pi 5 (4 cores, 8 GB RAM, Chromium 148, identical browsin
 
 | Process | Without Potatofy | With Potatofy | Δ |
 |---|---:|---:|---:|
-| GPU process | 1,860 MB | 1,181 MB | **−678 MB** |
+| GPU process | 1,860 MB | 1,181 MB | **−679 MB** |
 | Main renderer | 1,178 MB | 997 MB | −181 MB |
 | Browser | 608 MB | 532 MB | −76 MB |
 | **Total peak** | **4,518 MB** | **3,734 MB** | **−784 MB (−17%)** |
@@ -32,7 +32,7 @@ That gain comes from blocking trackers and ads before they load, suspending tabs
 ## Install (unpacked)
 
 ```
-1. git clone https://github.com/Funnykid7/Potatofy-extension.git
+1. git clone https://github.com/AryanKingSir/Potatofy-extension.git
 2. Open chrome://extensions
 3. Toggle "Developer mode" (top-right)
 4. Click "Load unpacked" and select the cloned folder
@@ -44,7 +44,7 @@ No build step. No `node_modules`. The repo is the extension. Works on Chromium, 
 
 ## Features
 
-All toggles default to **on** after install except the two 3rd-party blocks and low-quality images. Flip any off in the popup, or whitelist a site with one click to suspend everything for that hostname.
+All feature toggles default to **on** after install except the two 3rd-party blocks and low-quality images (cloud sync is also off by default). Flip any off in the popup, or whitelist a site with one click to suspend everything for that hostname.
 
 Features are split into two sections in the popup:
 

@@ -1092,6 +1092,10 @@
       // SW unreachable (e.g. install/uninstall race). Page runs with defaults.
     } finally {
       pendingInitRequest = false;
+      // Always tell main-throttle.js where it stands, even when the request
+      // failed or was rate-limited (no applyAll ran): it installs its interval
+      // shadows at document_start and only releases them on this message.
+      postThrottleState();
     }
   }
 
