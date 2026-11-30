@@ -4,7 +4,7 @@
   "name": "Potatofy",
   "version": "1.2.1",
   "description": "Reclaims RAM and bandwidth on Raspberry Pi and low-spec hardware. Blocks trackers, suspends idle tabs, freezes timers, kills bloat.",
-  "homepage_url": "https://funnykid7.github.io/Potatofy-extension/",
+  "homepage_url": "https://aryankingsir.github.io/Potatofy-extension/",
   "permissions": [
     "tabs",
     "storage",
