@@ -44,9 +44,23 @@ No build step. No `node_modules`. The repo is the extension. Works on Chromium, 
 
 ## Features
 
-All feature toggles default to **on** after install except the two 3rd-party blocks and low-quality images (cloud sync is also off by default). Flip any off in the popup, or whitelist a site with one click to suspend everything for that hostname.
+### Presets
 
-Features are split into two sections in the popup:
+On install Potatofy picks a preset from the device's memory, and a welcome page lets you change it:
+
+| Preset | Suggested for | What's on |
+|---|---|---|
+| **Light** | more than 8 GB | Blocking, tab unloading (15 min), background JS freeze, lazy images, prefetch strip, autoplay kill, memory-pressure unloading. Every site looks normal. |
+| **Balanced** | 4–8 GB | Light, plus animation kill, background video pause, deferred video loading and site killers; tabs unload after 5 min. |
+| **Max** | 4 GB or less (e.g. a Raspberry Pi) | Balanced, plus 3rd-party script and image blocking and low-quality images; tabs unload after 3 min. Some sites will need a per-site exception. |
+
+Switch presets from the popup, or change single features on the settings page (any change shows as *Custom*). Cloud sync is always off by default.
+
+### Per-site settings
+
+Any feature can be switched **off — or on — for one site** from the popup's *Settings for this site* panel, or from the site list on the settings page. *Pause on this site* turns everything off there, including blocking. A setting for a domain also covers its subdomains, and pausing a site takes effect immediately, including in the cross-origin frames it embeds (video players, payment forms). The popup also shows what Potatofy did on the current page.
+
+### Features
 
 **Standard** — conservative defaults that don't break sites:
 
@@ -61,29 +75,28 @@ Features are split into two sections in the popup:
 | Kill CSS animations | Site-wide style override collapsing animation and transition durations to near-zero. |
 | Kill autoplay media | Strips `autoplay` from `<video>` and `<audio>` so nothing starts on load. |
 | Strip prefetch hints | Removes `preload`, `prefetch`, `preconnect`, `dns-prefetch`, and `modulepreload` link tags. |
-| Whitelist | Per-hostname opt-out. Open the popup → Whitelist This Site. All features immediately suspended for that domain. |
 
-**Maximum savings** — aggressive, may break some sites (site killers and deferred video loading are on by default; the rest are opt-in; whitelist to fix):
+**Maximum savings** — aggressive, may break some sites (switch the feature off for that site if one does):
 
 | Setting | What it does |
 |---|---|
-| Block 3rd-party scripts | Opt-in. Drops every script not served from the page's own domain at the network layer. Eliminates most trackers, chat widgets, and A/B frameworks. Known first-party asset CDNs (github.com → githubassets.com, x.com → twimg.com, …; see `rules/first-party-cdn.json`) are always allowed, but other sites that depend on CDN-hosted scripts will break — whitelist those. |
-| Block 3rd-party images | Opt-in. Foreground potato mode: blocks third-party images on all visible tabs (same first-party CDN allowlist). |
+| Block 3rd-party scripts | On in Max. Drops every script not served from the page's own domain at the network layer. Eliminates most trackers, chat widgets, and A/B frameworks. Known first-party asset CDNs (github.com → githubassets.com, x.com → twimg.com, …; see `rules/first-party-cdn.json`) are always allowed; for other sites that depend on CDN-hosted scripts, switch this off for that site. |
+| Block 3rd-party images | On in Max. Foreground potato mode: blocks third-party images on all visible tabs (same first-party CDN allowlist). |
 | Site-specific killers | CSS rules that hide DOM bloat per domain: YouTube comments/recommendations, Reddit trending, Twitter trending, Facebook right rail, Amazon sponsored rows, LinkedIn ads, GitHub promoted content, and more. |
 | Defer video loading | Forces `preload="none"` on all visible videos; restores on first play. |
-| Low-quality images | Strips `srcset` and `sizes` so the browser uses the smallest available source. Opt-in, off by default. |
-| Per-site JS / image kill | "Kill JS here" and "Kill images here" buttons in the popup block all scripts or images permanently for the current domain via `contentSettings`. |
+| Low-quality images | Strips `srcset` and `sizes` so the browser uses the smallest available source. On in Max. |
+| Per-site JS / image block | *Block JavaScript* and *Block images* in a site's settings block all scripts or images for that domain via `contentSettings` (from the next page load). |
 | Boost this tab | Temporary tab-scoped aggressive block (scripts + images + media) on the current tab only. Clears on navigation. |
 
-> **Heads-up:** The 3rd-party script/image blocks are off by default. They significantly reduce resource usage, but some sites that rely on 3rd-party scripts for core functionality (certain payment flows, login buttons, embedded players) will need to be whitelisted when they're on.
+> **Heads-up:** The 3rd-party script/image blocks are only on in the Max preset. They significantly reduce resource usage, but sites that rely on 3rd-party scripts for core functionality (certain payment flows, login buttons, embedded players) need the block switched off for that site.
 
-The popup also has a **"Discard idle tabs now"** button for when RAM is tight right now.
+The popup also has an **"Unload idle tabs now"** button for when RAM is tight right now. The **settings page** (popup → Settings) has every toggle with a description, the site list, a 30-day history chart, and backup/restore to a file.
 
 ---
 
 ## Stats
 
-The popup shows estimated RAM, bandwidth, and CPU saved. These are heuristic estimates per event (tuned in `STATS_WEIGHTS` in `lib/stats-weights.js`), not kernel-level measurements. They are meant to show direction and relative impact, not lab precision.
+The popup shows estimated RAM, bandwidth, and CPU saved, plus what was done on the current page; the settings page charts the last 30 days. These are heuristic estimates per event (tuned in `STATS_WEIGHTS` in `lib/stats-weights.js`), not kernel-level measurements. They are meant to show direction and relative impact, not lab precision.
 
 Settings sync via `chrome.storage.sync` (opt-in, off by default; turning it off on a device clears the synced copy); counters live in `chrome.storage.local`. Session counters reset on browser startup; lifetime counters persist until you reset them.
 
@@ -96,8 +109,8 @@ Settings sync via `chrome.storage.sync` (opt-in, off by default; turning it off 
 | `tabs` | Read tab URL and activity state for idle-tab suspension and popup hostname display. No tab content is accessed. |
 | `storage` | Persist settings (`local`) and stats (`local`). Optionally mirror feature toggles to `sync` if the user opts in. |
 | `alarms` | Periodic checks for idle-tab suspension (1 min), memory pressure (1 min), stats flush (1 min), and DNR polling (1 min). |
-| `contentSettings` | Per-site JavaScript and image blocking for the "Kill JS here" / "Kill images here" popup buttons. No other content setting is touched. |
-| `declarativeNetRequest` | Static block rules (trackers, ads, font CDNs), first-party CDN allow rules, redirects of Google Tag Manager / Analytics to bundled no-op stand-ins (`surrogates/`, exposed as `web_accessible_resources` so the redirect can load them), and dynamic whitelist allow-rules. All rules ship in the extension — no remote fetch. |
+| `contentSettings` | Per-site JavaScript and image blocking (*Block JavaScript* / *Block images* in a site's settings). No other content setting is touched. |
+| `declarativeNetRequest` | Static block rules (trackers, ads, font CDNs), first-party CDN allow rules, redirects of Google Tag Manager / Analytics to bundled no-op stand-ins (`surrogates/`, exposed as `web_accessible_resources` so the redirect can load them), and dynamic per-site rules (paused sites and per-site feature overrides, matched on the tab's top-level site). All rules ship in the extension — no remote fetch. |
 | `declarativeNetRequestFeedback` | Polls `getMatchedRules()` once per minute to count blocked requests for popup statistics. Only rule IDs and timestamps are read — no request URLs or page content. |
 | `system.memory` | Reads free RAM every 1 min for the memory-pressure auto-discard path. Not stored or transmitted. |
 | `windows` | Iterates open windows when discarding idle tabs to correctly skip the active tab in each window. |
@@ -113,7 +126,7 @@ The content script runs in `"world": "MAIN"` because it must override `window.se
 
 Edit any file, then click **Reload** on Potatofy's card at `chrome://extensions`. Service-worker logs are behind the "Service worker" link on the same card; popup logs behind right-click → Inspect popup.
 
-Built-in diagnostics: open the popup and click **Run Diagnostics** (visible in dev/unpacked builds only). The suite runs tests covering formatters, settings round-trip, stats math, boost behaviour, and whitelist storage. The full report renders in the popup itself.
+Built-in diagnostics: open the settings page and click **Run diagnostics** (dev/unpacked builds only). The suite checks formatters, settings round-trips, stats math, boost behaviour and site rules against the live browser, and renders the report on the page.
 
 Automated tests (Node 20+; not needed to load the extension):
 

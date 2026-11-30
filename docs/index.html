@@ -8,7 +8,7 @@
   <meta name="description" content="A Chrome extension that reclaims memory, GPU, and bandwidth on Raspberry Pi and low-spec hardware. Block trackers, suspend idle tabs, freeze background JavaScript, kill autoplay, block 3rd-party scripts, and more." />
 
   <meta property="og:title" content="Potatofy - Browsing for the underpowered" />
-  <meta property="og:description" content="Reclaims ~784 MB of RAM on a Raspberry Pi 5. 16 features, 11 on by default." />
+  <meta property="og:description" content="Reclaims ~784 MB of RAM on a Raspberry Pi 5. 16 features in three presets, picked for your hardware." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://aryankingsir.github.io/Potatofy-extension/" />
   <meta property="og:image" content="https://aryankingsir.github.io/Potatofy-extension/assets/potato.png" />
@@ -48,9 +48,9 @@
 <section class="hero">
   <div class="hero-grid">
     <div class="hero-copy">
-      <p class="eyebrow">Chromium MV3 extension · v1.2.1</p>
+      <p class="eyebrow">Chromium MV3 extension · v2.0.0</p>
       <h1 class="hero-headline">Browsing for the<br/><em>underpowered.</em></h1>
-      <p class="hero-sub">Potatofy strips out the heavy parts of the modern web so a Raspberry Pi (or any low-spec box) can still browse without melting. 16 features, 11 on by default, nothing phoning home.</p>
+      <p class="hero-sub">Potatofy strips out the heavy parts of the modern web so a Raspberry Pi (or any low-spec box) can still browse without melting. 16 features in three presets picked for your hardware, and nothing phoning home.</p>
       <div class="hero-cta">
         <a class="btn btn-primary" href="https://chromewebstore.google.com/detail/nlebndhmjpjklkdjagndaagmbpgdnbai" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -147,7 +147,7 @@
 <section class="features" id="features">
   <header class="section-head">
     <h2>What it actually does.</h2>
-    <p>Nine standard toggles and five aggressive maximum-savings toggles — two of the aggressive ones on by default (site killers and deferred video loading), plus Boost and per-site JS/image kill. Flip any off, or whitelist a site with one click.</p>
+    <p>Nine standard features and five aggressive maximum-savings ones, bundled into three presets: Light, Balanced and Max. Potatofy picks one from your device's memory when you install it. Change any feature, or switch it off for just one site.</p>
   </header>
 
   <p class="features-group-label">Standard — safe defaults</p>
@@ -212,8 +212,8 @@
       <div class="card-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
       </div>
-      <h3>Whitelist any site with one click.</h3>
-      <p>Banking, video calls, sites that genuinely need full access. Open the popup, hit <em>Whitelist This Site</em>, done. All features are disabled for that host, instantly.</p>
+      <h3>Settings for single sites.</h3>
+      <p>If one feature breaks a site, switch just that feature off there from the popup. For banking or video calls, pause Potatofy on the site entirely. Changes apply at once, even inside the players and payment forms a site embeds.</p>
     </article>
 
     <article class="card card-feature">
@@ -228,19 +228,19 @@
       <div class="card-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       </div>
-      <h3>Per-site JS and image kill, plus Boost mode.</h3>
-      <p>The popup's <em>Kill JS here</em> and <em>Kill images here</em> buttons block all scripts or images on the current domain permanently. <em>Boost this tab</em> applies a temporary aggressive block on the current tab — useful for sites that are slow right now.</p>
+      <h3>Block a site's JavaScript or images, plus Boost mode.</h3>
+      <p>A site's settings can block all of its scripts or images. <em>Boost this tab</em> applies a temporary aggressive block on the current tab — useful for sites that are slow right now.</p>
     </article>
   </div>
 
-  <p class="features-group-label features-group-label--max">High-impact — can break sites, whitelist to restore</p>
+  <p class="features-group-label features-group-label--max">High-impact — can break sites; switch off per site to restore</p>
   <div class="bento bento-max">
     <article class="card card-feature card-wide-max">
       <div class="card-icon card-icon--warn" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
       </div>
       <h3>Blocks all 3rd-party scripts.</h3>
-      <p>Opt-in. Every script not served from the page's own domain is dropped at the network layer. This eliminates most trackers, chat widgets, A/B testing frameworks, and social embeds. Big sites' own asset CDNs (GitHub, X, Reddit, YouTube, Amazon, Wikipedia and more) are always allowed, but it will still break some sites — that's what the whitelist is for.</p>
+      <p>On in the Max preset. Every script not served from the page's own domain is dropped at the network layer. This eliminates most trackers, chat widgets, A/B testing frameworks, and social embeds. Big sites' own asset CDNs (GitHub, X, Reddit, YouTube, Amazon, Wikipedia and more) are always allowed, but it will still break some sites — switch it off for those sites.</p>
     </article>
 
     <article class="card card-feature">
@@ -248,7 +248,7 @@
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
       </div>
       <h3>Blocks 3rd-party images everywhere.</h3>
-      <p>Opt-in. Foreground potato mode extends image blocking to all tabs, not just the current one. This stops ad networks from burning bandwidth on images you never asked for.</p>
+      <p>On in the Max preset. Foreground potato mode extends image blocking to all tabs, not just the current one. This stops ad networks from burning bandwidth on images you never asked for.</p>
     </article>
 
     <article class="card card-feature">
@@ -365,7 +365,7 @@
           <div class="step-n">3</div>
           <div class="step-body">
             <h3>Click <em>Load unpacked</em> and pick the cloned folder.</h3>
-            <p>You should see a small potato icon land in your toolbar. Click it to configure features, whitelist sites, or check your savings stats.</p>
+            <p>You should see a small potato icon land in your toolbar. Click it to pick a preset, change settings for the site you're on, or check your savings.</p>
           </div>
         </li>
       </ol>
@@ -382,11 +382,11 @@
   <div class="faq-list">
     <details>
       <summary>Will it break sites?</summary>
-      <p>The Standard features (tab suspension, JS freeze, lazy images, animation kill, etc.) are conservative — they affect background behaviour and loading hints, not how content renders. The Maximum Savings features are more aggressive. <strong>Blocking 3rd-party scripts (opt-in) will break some sites</strong> — anything that relies on a CDN-hosted script for core functionality (certain payment flows, site-hosted Google Fonts, some login buttons). The fix is one click: open the popup and hit <em>Whitelist This Site</em>. The whitelist is per-domain and permanent until you remove it.</p>
+      <p>The Standard features (tab suspension, JS freeze, lazy images, animation kill, etc.) are conservative — they affect background behaviour and loading hints, not how content renders. The Maximum Savings features are more aggressive. <strong>Blocking 3rd-party scripts (on in Max) will break some sites</strong> — anything that relies on a CDN-hosted script for core functionality (certain payment flows, site-hosted Google Fonts, some login buttons). The fix: on that site, open the popup, open <em>Settings for this site</em> and switch the feature off — or pause Potatofy there. Site settings are per-domain and stay until you remove them.</p>
     </details>
     <details>
       <summary>What is the "Maximum savings" section?</summary>
-      <p>These are features that deliver the biggest gains but can cause breakage on some sites. Two of five are on by default: site-specific element killers and defer video loading. The other three — block 3rd-party scripts, block 3rd-party images (Foreground Potato Mode), and low-quality images — are opt-in. If a site stops working, open the popup, hit <em>Whitelist This Site</em>, and all features are suspended for that domain instantly. You can also toggle individual features off globally from the popup.</p>
+      <p>These are features that deliver the biggest gains but can cause breakage on some sites. The Balanced preset turns on two of the five: site-specific element killers and deferred video loading. Max turns on all five, adding 3rd-party script blocking, 3rd-party image blocking (Foreground Potato Mode) and low-quality images. If a site stops working, switch the offending feature off for that site from the popup. You can also change any feature everywhere on the settings page.</p>
     </details>
     <details>
       <summary>Why Raspberry Pi specifically?</summary>
@@ -402,7 +402,7 @@
     </details>
     <details>
       <summary>Can I sync my settings across machines?</summary>
-      <p>Yes, opt-in. Open the popup, go to the <em>Per-site &amp; storage</em> section, and toggle <em>Sync settings to Google</em>. Feature toggles sync immediately. Site lists (whitelist + per-site kill settings) only sync if you also toggle <em>Also sync site lists</em> — those describe your browsing habits so they default to local-only. Turning cloud sync off purges the remote copy.</p>
+      <p>Yes, opt-in. Open the settings page from the popup and turn on <em>Sync settings with your Google account</em>. Feature choices sync immediately. Site settings only sync if you also turn on <em>Also sync site settings</em> — those describe your browsing habits so they default to local-only. Turning cloud sync off purges the remote copy.</p>
     </details>
     <details>
       <summary>Is it free?</summary>
@@ -436,7 +436,7 @@
         <span>Privacy Policy</span>
       </a>
     </div>
-    <p class="foot-meta">GPLv3 licensed. No trackers on this page either. v1.2.1</p>
+    <p class="foot-meta">GPLv3 licensed. No trackers on this page either. v2.0.0</p>
   </div>
 </footer>
 

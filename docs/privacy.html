@@ -38,7 +38,7 @@
   <div class="prose">
     <p class="eyebrow">Legal</p>
     <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: June 2026 · Version 1.2.1</p>
+    <p class="updated">Last updated: November 2026 · Version 2.0.0</p>
 
     <div class="callout">
       <p><strong>Short version:</strong> Potatofy collects nothing by default. No analytics, no telemetry, no servers. The only way any data leaves your device is if you explicitly opt into Chrome's built-in sync — which you can turn off at any time.</p>
@@ -48,33 +48,34 @@
     <p><strong>Nothing, by default.</strong> The extension operates entirely on your device. It reads your browser's tab state, memory usage, and the URLs of pages you visit — but only locally, to decide which optimisations to apply. None of this is stored beyond the current session or transmitted anywhere.</p>
 
     <h2>Local storage only</h2>
-    <p>Potatofy stores five things in <code>chrome.storage.local</code> on your device:</p>
+    <p>Potatofy stores seven things in <code>chrome.storage.local</code> on your device:</p>
     <ul>
-      <li><strong><code>settings</code></strong> — your feature toggle states and numeric thresholds (e.g. idle timeout, memory pressure level), plus the hostnames you add to the whitelist or to per-site potato mode. No browsing history, no full URLs, no page content.</li>
+      <li><strong><code>settings</code></strong> — your feature toggle states and numeric thresholds (e.g. idle timeout, memory pressure level), plus your per-site settings: the hostnames you have paused Potatofy on or changed a feature for, and what you changed. No browsing history, no full URLs, no page content.</li>
       <li><strong><code>stats</code></strong> — estimated counts of blocked requests, discarded tabs, and similar aggregate numbers used to show you the popup's savings display. These are heuristic estimates, not a log of your activity.</li>
+      <li><strong><code>statsDaily</code></strong> — the same kind of aggregate counts, totalled per day for the last 30 days, for the settings page's history chart. No hostnames or URLs.</li>
       <li><strong><code>calibrationHistory</code></strong> — a rolling window (up to 100 entries) of median resource sizes observed by the PerformanceObserver on pages you visit, used to calibrate bandwidth-saved estimates. Contains byte sizes only — no URLs, no page content.</li>
       <li><strong><code>calibratedBandwidth</code></strong> — the current aggregate median derived from <code>calibrationHistory</code>, used as a per-category bandwidth weight in the savings display.</li>
-      <li><strong><code>privacyAccepted</code></strong> — a single boolean recording that you have accepted this privacy policy. Required before the popup activates.</li>
+      <li><strong><code>privacyAccepted</code></strong> — a single boolean recording that you finished the welcome page, which summarises this policy.</li>
+      <li><strong><code>onboardingShownMajor</code></strong> — the major version whose welcome or What's New page was last shown, so it opens only once.</li>
     </ul>
     <p>This data never leaves your device unless you opt into sync (see below).</p>
 
     <h2>Session storage (clears on browser close)</h2>
-    <p>Potatofy also uses <code>chrome.storage.session</code> for temporary operational state that is automatically erased when the browser closes. This includes: tab activity timestamps (used to determine idle time), active boost rules (host name and rule IDs for the current tab), in-progress stats counters (to survive service worker restarts within a session), accordion open/close state (UI preference), the device's RAM capacity (cached to avoid repeated API calls), the ID of the last focused browser window (so its visible tab isn't treated as idle), the IDs of tabs where you've typed into a form (so they aren't suspended and lose your input — no typed content is read or stored), and a poll-cursor timestamp used by the blocking-rule match counter to avoid re-processing already-counted rule events. None of this data persists across browser restarts.</p>
+    <p>Potatofy also uses <code>chrome.storage.session</code> for temporary operational state that is automatically erased when the browser closes. This includes: tab activity timestamps (used to determine idle time), active boost rules (host name and rule IDs for the current tab), in-progress stats counters (to survive service worker restarts within a session, plus a marker that makes an interrupted save safe to retry), per-tab counts of what Potatofy did on the page currently open in each tab (shown in the popup; reset when the tab loads a new page), the device's RAM capacity (cached to avoid repeated API calls), the ID of the last focused browser window (so its visible tab isn't treated as idle), the IDs of tabs where you've typed into a form (so they aren't suspended and lose your input — no typed content is read or stored), and two timestamps used by the blocking-rule match counter (a cursor to avoid re-processing already-counted rule events, and the time of the last check, to stay within Chrome's rate limit). None of this data persists across browser restarts.</p>
 
     <h2>Optional cloud sync (opt-in, off by default)</h2>
-    <p>If you enable <em>Sync settings to Google</em> in the popup, Potatofy mirrors your feature toggle settings to <code>chrome.storage.sync</code>. This uses Chrome's built-in sync infrastructure, which routes through Google's servers under Google's privacy policy. Potatofy does not operate any server; we have no access to this data.</p>
+    <p>If you enable <em>Sync settings with your Google account</em> on the settings page, Potatofy mirrors your feature toggle settings to <code>chrome.storage.sync</code>. This uses Chrome's built-in sync infrastructure, which routes through Google's servers under Google's privacy policy. Potatofy does not operate any server; we have no access to this data.</p>
     <p>What is synced when enabled:</p>
     <ul>
       <li>Feature toggle booleans (e.g. whether blocking is on or off)</li>
       <li>Numeric thresholds (idle timeout minutes, memory pressure MB)</li>
     </ul>
-    <p>What is <strong>never</strong> synced unless you explicitly turn on a second toggle (<em>Also sync site lists</em>):</p>
+    <p>What is <strong>never</strong> synced unless you explicitly turn on a second toggle (<em>Also sync site settings</em>):</p>
     <ul>
-      <li>Your whitelist (the domains where Potatofy is disabled)</li>
-      <li>Per-site potato-mode settings (per-domain JS/image kill)</li>
+      <li>Your per-site settings (the domains where Potatofy is paused or a feature is changed, including per-domain JavaScript/image blocking)</li>
     </ul>
     <p>These describe your browsing habits and default to local-only.</p>
-    <p><strong>To opt out:</strong> Toggle <em>Sync settings to Google</em> off in the popup. The extension immediately calls <code>chrome.storage.sync.clear()</code>, purging the synced copy from Google's servers. No data lingers. (A device that never turned sync on leaves the synced copy alone, since Chrome shares it across all your devices.)</p>
+    <p><strong>To opt out:</strong> Toggle <em>Sync settings with your Google account</em> off on the settings page. The extension immediately calls <code>chrome.storage.sync.clear()</code>, purging the synced copy from Google's servers. No data lingers. (A device that never turned sync on leaves the synced copy alone, since Chrome shares it across all your devices.)</p>
 
     <h2>No analytics or telemetry</h2>
     <p>Potatofy contains no analytics library, no crash reporter, no usage telemetry, and no remote logging of any kind. There is no server for us to send data to. You can verify this by reading the source: every network call in the extension is either a Chrome declarativeNetRequest rule (blocking outgoing requests) or a <code>fetch(chrome.runtime.getURL(...))</code> call that reads a file bundled inside the extension itself.</p>
@@ -125,7 +126,7 @@
         <span>View on GitHub</span>
       </a>
     </div>
-    <p class="foot-meta">GPLv3 licensed. No trackers on this page either. v1.2.1</p>
+    <p class="foot-meta">GPLv3 licensed. No trackers on this page either. v2.0.0</p>
   </div>
 </footer>
 
