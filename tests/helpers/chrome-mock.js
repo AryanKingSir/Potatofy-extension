@@ -92,6 +92,7 @@ export function createChrome({ manifest } = {}) {
   const windows = new Map();   // id -> { id, focused }
   let nextTabId = 1;
   const tabMessages = [];      // { tabId, msg, opts }
+  const createdTabs = [];      // urls passed to tabs.create
 
   function addWindow({ id = windows.size + 1, focused = true } = {}) {
     if (focused) for (const w of windows.values()) w.focused = false;
@@ -115,7 +116,7 @@ export function createChrome({ manifest } = {}) {
     runtime: {
       id: 'testextid',
       getURL: (p) => EXT_ORIGIN + String(p).replace(/^\//, ''),
-      getManifest: () => manifest || {},
+      getManifest: () => manifest || { version: '2.0.0' },
       onMessage: makeEvent(),
       onInstalled: makeEvent(),
       onStartup: makeEvent(),
@@ -169,6 +170,11 @@ export function createChrome({ manifest } = {}) {
         return clone(t);
       },
       async reload() {},
+      async create(props) {
+        const t = addTab({ url: props.url, active: props.active !== false });
+        createdTabs.push(props.url);
+        return clone(t);
+      },
       async sendMessage(tabId, msg, opts) {
         tabMessages.push({ tabId, msg: clone(msg), opts: clone(opts) });
         if (!tabs.has(tabId)) throw new Error('Could not establish connection. Receiving end does not exist.');
@@ -213,7 +219,7 @@ export function createChrome({ manifest } = {}) {
 
   // Test-only controls, kept off the real API surface.
   const control = {
-    addWindow, addTab, tabs, windows, tabMessages,
+    addWindow, addTab, tabs, windows, tabMessages, createdTabs,
     dynamicRules: () => [...dynamic._rules.values()],
     sessionRules: () => [...session._rules.values()],
     enabledRulesets,

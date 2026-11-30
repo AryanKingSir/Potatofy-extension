@@ -27,6 +27,24 @@ test('service worker installs with default settings and rulesets enabled', async
   assert.ok(state.rulesets.includes('static-blocking-rules'));
 });
 
+test('install opens the welcome page; Done applies the chosen preset and closes it', async () => {
+  let page = ext.context.pages().find(p => p.url().includes('/onboarding/onboarding.html?mode=install'));
+  if (!page) page = await ext.context.waitForEvent('page', { predicate: p => p.url().includes('/onboarding/') });
+  await page.waitForSelector('.choice input');
+  const before = (await ext.worker.evaluate(() => chrome.storage.local.get('settings'))).settings;
+  // Background tab: select and click without Playwright's animation-frame checks.
+  await page.locator('.choice input[value=light]').check({ force: true });
+  const closed = page.waitForEvent('close');
+  await page.locator('#done-btn').dispatchEvent('click');
+  await closed;
+  const { settings, privacyAccepted } = await ext.worker.evaluate(() => chrome.storage.local.get(['settings', 'privacyAccepted']));
+  assert.equal(settings.idleThresholdMinutes, 15, 'Light applied');
+  assert.equal(privacyAccepted, true);
+  // Put the install-time preset back for the tests below.
+  const r = await sendFromExtensionPage(ext, { type: 'UPDATE_SETTINGS', settings: { ...before, siteRules: undefined } });
+  assert.equal(r.ok, true);
+});
+
 test('a listed tracker is blocked while first-party scripts load', async () => {
   const page = await ext.context.newPage();
   await page.goto(srv.url('news.test', '/tracker.html'));

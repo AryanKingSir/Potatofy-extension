@@ -1,0 +1,48 @@
+/* Welcome / What's New page. Layout from ../options/options.css. */
+
+.onboarding .page-head h1 { font-size: 26px; }
+.onboarding .page-sub { font-size: 14px; }
+
+.news-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--text-mute);
+  max-width: 62ch;
+}
+.news-list strong { color: var(--text); font-weight: 600; }
+
+/* Preset choice: radio cards. The radio is visually hidden; the card shows
+   the checked and focus state. */
+.choices { display: grid; gap: 8px; }
+.choice {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+.choice:hover { border-color: var(--accent-border); }
+.choice:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.choice-name { font-weight: 600; font-size: 14px; }
+.choice-desc { color: var(--text-mute); font-size: 13px; }
+
+.onboarding-actions {
+  display: flex;
+  gap: 10px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
+.onboarding-actions .btn-pill { height: 36px; padding: 0 18px; font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .choice { transition: none; }
+}

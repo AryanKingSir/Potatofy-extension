@@ -403,46 +403,20 @@ async function initPopup() {
   }
 }
 
-// ---------- privacy notice (first run) ----------
+// ---------- first run ----------
 
-const privacyModal = $('privacy-modal');
-const privacyCheckbox = $('privacy-accept-check');
-const privacyAcceptBtn = $('privacy-accept-btn');
-
-function showPrivacyModal() {
-  privacyModal.style.display = 'flex';
-  const popupEl = document.querySelector('.popup');
-  popupEl.style.opacity = '0.4';
-  popupEl.inert = true; // keyboard users can't reach the controls underneath
-  privacyCheckbox.focus();
+// The welcome page (opened on install) records the privacy acknowledgement.
+// If it was closed early, offer it again here instead of blocking the popup.
+async function showSetupBannerIfNeeded() {
+  let done = false;
+  try { done = (await chrome.storage.local.get('privacyAccepted')).privacyAccepted === true; } catch (e) {}
+  const banner = $('setup-banner');
+  banner.hidden = done;
+  banner.onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('onboarding/onboarding.html?mode=install') });
 }
-
-function hidePrivacyModal() {
-  privacyModal.style.display = 'none';
-  const popupEl = document.querySelector('.popup');
-  popupEl.style.opacity = '1';
-  popupEl.inert = false;
-}
-
-privacyCheckbox.addEventListener('change', () => {
-  privacyAcceptBtn.disabled = !privacyCheckbox.checked;
-});
-
-privacyAcceptBtn.addEventListener('click', async () => {
-  try {
-    await chrome.storage.local.set({ privacyAccepted: true });
-    hidePrivacyModal();
-    await initPopup();
-  } catch (e) {
-    console.error('[Potatofy] popup init failed after privacy acceptance:', e);
-    showToast('Something went wrong. Close and reopen the popup.');
-  }
-});
 
 document.addEventListener('DOMContentLoaded', async () => {
-  let accepted = false;
-  try { accepted = (await chrome.storage.local.get('privacyAccepted')).privacyAccepted === true; } catch (e) {}
-  if (!accepted) { showPrivacyModal(); return; }
+  showSetupBannerIfNeeded();
   try {
     await initPopup();
   } catch (e) {

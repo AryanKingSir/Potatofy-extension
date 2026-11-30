@@ -44,7 +44,7 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "${STAGE}"' EXIT
 OUTDIR="$(pwd)"
 
-cp -R "${MANIFEST}" content-script.js main-throttle.js service-worker.js sw icons popup options lib rules surrogates "${STAGE}/"
+cp -R "${MANIFEST}" content-script.js main-throttle.js service-worker.js sw icons popup options onboarding lib rules surrogates "${STAGE}/"
 for page in popup/popup.html options/options.html; do
   python3 -c "
 import sys
@@ -65,6 +65,7 @@ done
   icons/ \
   popup/ \
   options/ \
+  onboarding/ \
   lib/ \
   rules/ \
   surrogates/ \

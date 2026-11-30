@@ -554,10 +554,7 @@ code {
   font-size: 12px;
   line-height: 1.4;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
-  /* Above .modal-box's z-index: 10000 — an error toast shown while the
-     privacy modal is open (initPopup() failing after acceptance) must stay
-     readable instead of rendering behind the modal backdrop. */
-  z-index: 10001;
+  z-index: 10001; /* above everything else on the page */
 }
 /* Tied to a dedicated class instead of the base .toast selector so the
    entrance animation can replay on reuse — showToast() strips .fade-out and
@@ -596,129 +593,6 @@ code {
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
-
-/* Privacy Policy Modal */
-.modal {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-}
-
-.modal-backdrop {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(1px);
-}
-
-.modal-box {
-  position: relative;
-  z-index: 10000;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 24px;
-  max-width: 420px;
-  /* The 320px-wide popup body is narrower than max-width, so with no margin
-     the box filled the popup edge-to-edge with no breathing room. */
-  width: calc(100% - 32px);
-  margin: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 10px 10px -5px rgba(0, 0, 0, 0.2);
-  animation: slideUp 0.3s ease-out;
-}
-
-@keyframes slideUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.modal-content h2 {
-  margin: 0 0 12px;
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.modal-content p {
-  margin: 0 0 16px;
-  color: var(--text-mute);
-  font-size: 0.875rem;
-  line-height: 1.5;
-}
-
-.privacy-highlights {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 16px;
-}
-
-.privacy-highlights li {
-  padding: 6px 0;
-  color: var(--text-mute);
-  font-size: 0.875rem;
-  line-height: 1.4;
-}
-
-.btn-full {
-  width: 100%;
-  display: block;
-  text-align: center;
-}
-
-.modal-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 4px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-
-.consent-checkbox {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  cursor: pointer;
-  font-size: 0.75rem;
-  color: var(--text-mute);
-  line-height: 1.4;
-}
-
-.consent-checkbox input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  min-width: 16px;
-  cursor: pointer;
-  margin-top: 2px;
-}
-
-#privacy-accept-btn {
-  width: 100%;
-}
-
-#privacy-accept-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
 
 /* ============================================================
    2.0 shared components (popup, options, onboarding)
@@ -869,3 +743,21 @@ code {
   padding: 0;
   border: 0;
 }
+
+/* First-run reminder (welcome page closed before it was finished). */
+.setup-banner {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+}
+.setup-banner:hover { background: var(--accent-border); color: var(--text); }
+.setup-banner:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.setup-banner[hidden] { display: none; }

@@ -100,6 +100,23 @@ async function bootstrap(isStartup, installReason) {
     });
   }
   updateBadge();
+  if (!isStartup) {
+    try { await maybeShowOnboarding(installReason); }
+    catch (e) { console.warn('[Potatofy] could not open the welcome page:', e); }
+  }
+}
+
+// Opens the welcome page on a fresh install, or What's New on an update into
+// a new major version — once per major version (an uninstall clears the
+// marker along with everything else in storage).
+async function maybeShowOnboarding(reason) {
+  if (reason !== 'install' && reason !== 'update') return;
+  const major = String(chrome.runtime.getManifest().version || '').split('.')[0];
+  const { onboardingShownMajor } = await chrome.storage.local.get('onboardingShownMajor');
+  if (onboardingShownMajor === major) return;
+  await chrome.storage.local.set({ onboardingShownMajor: major });
+  const mode = reason === 'install' ? 'install' : 'update';
+  await chrome.tabs.create({ url: chrome.runtime.getURL(`onboarding/onboarding.html?mode=${mode}`) });
 }
 
 // Every SW wake re-runs this top-level. Kick off rehydration eagerly so

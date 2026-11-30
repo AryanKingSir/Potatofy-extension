@@ -17,6 +17,8 @@
       <button id="open-options" class="btn-pill btn-mini popup-settings-btn" type="button">Settings</button>
     </header>
 
+    <button id="setup-banner" class="setup-banner" type="button" hidden>Finish setting up Potatofy</button>
+
     <section class="preset-bar" aria-label="Preset">
       <div id="preset-control"></div>
     </section>
@@ -77,33 +79,6 @@
       </div>
     </section>
 
-  </div>
-
-  <!-- Privacy Policy Accept Modal (shown on first-run) -->
-  <div id="privacy-modal" class="modal" style="display: none;">
-    <div class="modal-backdrop"></div>
-    <div class="modal-box">
-      <div class="modal-content">
-        <h2>Privacy Policy</h2>
-        <p>Potatofy respects your privacy. Before you start, please review our privacy policy:</p>
-        <ul class="privacy-highlights">
-          <li>✓ No analytics, telemetry, or tracking</li>
-          <li>✓ Settings stored locally on your device</li>
-          <li>✓ Optional cloud sync (off by default)</li>
-          <li>✓ Open source — audit the code on GitHub</li>
-        </ul>
-        <a href="https://aryankingsir.github.io/Potatofy-extension/privacy.html" target="_blank" rel="noopener noreferrer" class="btn-pill btn-primary btn-full">
-          Read Full Privacy Policy
-        </a>
-      </div>
-      <div class="modal-footer">
-        <label class="consent-checkbox">
-          <input type="checkbox" id="privacy-accept-check" />
-          <span>I've read and accept the privacy policy</span>
-        </label>
-        <button id="privacy-accept-btn" class="btn-pill btn-primary" disabled>Accept & Continue</button>
-      </div>
-    </div>
   </div>
 
   <script type="module" src="popup.js"></script>
