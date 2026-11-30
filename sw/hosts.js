@@ -1,18 +1,4 @@
-// Hostname validation and whitelist matching.
-
-import { normalizeHost } from '../lib/formatters.js';
-
-// QUALITY-03 — normalizeHost is imported from lib/formatters.js (the SW is a
-// `type: module` worker and already imports other lib modules), so the duplicate
-// local copy is gone.
-
-export function isHostWhitelisted(hostname, whitelist) {
-  const host = normalizeHost(hostname);
-  return (whitelist || []).some(d => {
-    const dn = normalizeHost(d);
-    return host === dn || host.endsWith('.' + dn);
-  });
-}
+// Hostname validation (site-rule matching lives in lib/site-rules.js).
 
 // ---------- DNR — validation + builders ----------
 
@@ -54,9 +40,9 @@ export function isValidInitiatorDomain(host) {
 }
 
 // QA-14 — Chrome's DNR initiatorDomains matches hostnames; bare IP literals are
-// not reliably matchable there. We still accept local IPs for whitelist / potato /
-// boost bookkeeping (so settings persist and the content layer + contentSettings
-// exemptions apply via isHostWhitelisted), but skip emitting DNR allow-rules for
+// not reliably matchable there. We still accept local IPs for site-rule / boost
+// bookkeeping (so settings persist and the content layer + contentSettings
+// exemptions apply), but skip emitting DNR allow-rules for
 // them. Hostname-form locals (localhost, *.local) are fine for DNR.
 export function isDnrInitiatorDomain(host) {
   if (!isValidInitiatorDomain(host)) return false;

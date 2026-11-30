@@ -47,6 +47,30 @@ test('whitelisting a site lets its trackers through', async () => {
   await page.close();
 });
 
+test('pausing a site through SET_SITE_RULE lets its trackers through', async () => {
+  const r = await sendFromExtensionPage(ext, { type: 'SET_SITE_RULE', host: 'paused.test', rule: { paused: true } });
+  assert.equal(r.ok, true);
+  const page = await ext.context.newPage();
+  const before = srv.hits.length;
+  await page.goto(srv.url('paused.test', '/tracker.html'));
+  assert.ok(await waitFor(() => srv.hits.slice(before).some(h => h.host === 'doubleclick.net')), 'tracker allowed on paused site');
+  await page.close();
+});
+
+test('the built-in diagnostics suite passes in the real popup', async () => {
+  const page = await ext.context.newPage();
+  await page.goto(ext.popupUrl);
+  if (await page.locator('#privacy-modal').isVisible()) {
+    await page.locator('#privacy-accept-check').check();
+    await page.locator('#privacy-accept-btn').click();
+  }
+  const report = await page.evaluate(() => window.__potatofyTests.run());
+  const failures = report.results.filter(x => !x.ok).map(x => `${x.suite} › ${x.name}: ${x.error}`);
+  assert.deepEqual(failures, []);
+  assert.ok(report.total > 30, `ran ${report.total} diagnostics`);
+  await page.close();
+});
+
 test('popup: accepting privacy and toggling a feature persists it', async () => {
   const page = await ext.context.newPage();
   await page.goto(ext.popupUrl);

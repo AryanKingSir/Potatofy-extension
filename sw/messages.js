@@ -5,7 +5,7 @@ import { boostedTabs, boostTab, clearBoostForTab } from './boost.js';
 import { MAX_INCREMENT, MAX_COUNTER_VALUE, PRIVILEGED_MESSAGE_TYPES } from './constants.js';
 import { buildContentDetail } from './content-detail.js';
 import { discardEligibleTabs, getDeviceCapacityMB } from './discard.js';
-import { syncDynamicRulesLocked, reconcileStaticRulesets, syncPotatoSites, setPotatoSite } from './dnr.js';
+import { syncDynamicRulesLocked, reconcileStaticRulesets, syncContentSettings, setPotatoSite, updateSiteRule } from './dnr.js';
 import { getSettings, saveSettingsLocked, validateSettings } from './settings.js';
 import { getSiteKillers } from './site-killers.js';
 import { withLock, _wakeReady } from './state.js';
@@ -62,13 +62,18 @@ export function handleMessage(msg, sender, sendResponse) {
   if (msg.type === 'UPDATE_SETTINGS') {
     (async () => {
       try {
-        // Read + validate + write under ONE settings lock. The popup omits
-        // potatoSites (it's managed by TOGGLE_POTATO_SITE), so the stored map is
-        // kept — previously the popup's whole, possibly stale, settings object
-        // overwrote a per-site change that landed while this save was in flight.
+        // Read + validate + write under ONE settings lock. Callers omit
+        // siteRules (managed by SET_SITE_RULE / TOGGLE_POTATO_SITE), so the
+        // stored rules are kept — a whole, possibly stale, settings object
+        // would otherwise overwrite a per-site change that landed while this
+        // save was in flight. 1.x fields (whitelist, potatoSites), if sent, are
+        // converted by validateSettings.
         const settings = await withLock('settings', async () => {
           const raw = { ...(msg.settings || {}) };
-          if (raw.potatoSites === undefined) raw.potatoSites = (await getSettings()).potatoSites;
+          const r = raw.siteRules;
+          // Missing or malformed → keep what's stored; a bad value must never
+          // wipe every site rule.
+          if (!r || typeof r !== 'object' || Array.isArray(r)) raw.siteRules = (await getSettings()).siteRules;
           const validated = validateSettings(raw);
           await saveSettingsLocked(validated);
           return validated;
@@ -82,7 +87,7 @@ export function handleMessage(msg, sender, sendResponse) {
         await withLock('dnr', async () => {
           const staticOk = await reconcileStaticRulesets(settings);
           const dynamicOk = await syncDynamicRulesLocked(settings);
-          const potatoOk = await syncPotatoSites();
+          const potatoOk = await syncContentSettings();
           rulesOk = staticOk && dynamicOk && potatoOk;
         });
         // Settings ARE persisted at this point, so ok:true; a rule-sync failure
@@ -199,6 +204,26 @@ export function handleMessage(msg, sender, sendResponse) {
     return true;
   }
 
+  // Replaces one host's site rule ({ paused?, overrides?, jsBlocked?,
+  // imagesBlocked? }); `rule: null` deletes it. Shape and caps are enforced by
+  // validateSettings inside updateSiteRule.
+  if (msg.type === 'SET_SITE_RULE') {
+    (async () => {
+      try {
+        const next = msg.rule && typeof msg.rule === 'object' ? msg.rule : {};
+        const ok = await updateSiteRule(msg.host, (rule) => {
+          for (const k of Object.keys(rule)) delete rule[k];
+          Object.assign(rule, structuredClone(next));
+        });
+        sendResponse({ ok });
+      } catch (e) {
+        console.warn('[Potatofy] SET_SITE_RULE failed:', e);
+        sendResponse({ ok: false });
+      }
+    })();
+    return true;
+  }
+
   if (msg.type === 'BOOST_TAB') {
     // 1.1.1: tab-ephemeral. Installs a tabIds-scoped DNR rule and reloads
     // the tab. No contentSettings writes, no persisted state. The result
@@ -267,7 +292,7 @@ export function handleMessage(msg, sender, sendResponse) {
   // is no longer page-reachable. We still derive the host from sender.url (not
   // msg.host) for tab senders: it's the authoritative source and closes a
   // whitelist-membership oracle if the surface ever reopens (e.g. a future
-  // externally_connectable). Non-tab senders (the popup) legitimately pass msg.host.
+  // externally_connectable). Extension pages (popup, options) legitimately pass msg.host.
   if (msg.type === 'GET_CONTENT_SETTINGS') {
     // Keep the rate limit as cheap defense-in-depth so a tight settings-polling
     // loop can't sustain SW wake pressure on a Raspberry Pi. Budgeted per FRAME,
@@ -289,7 +314,9 @@ export function handleMessage(msg, sender, sendResponse) {
     (async () => {
       let host = '';
       let topHost = '';
-      if (sender && sender.tab != null) {
+      // Content scripts get their own frame's settings; extension pages (the
+      // popup, or the options page in a tab) may ask about any host.
+      if (sender && sender.tab != null && !isExtensionPageSender(sender)) {
         if (sender.url) {
           try { host = new URL(sender.url).hostname; } catch (e) {}
         }

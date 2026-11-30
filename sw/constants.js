@@ -32,7 +32,7 @@ export const BOOLEAN_SETTING_KEYS = [
 export const PRIVILEGED_MESSAGE_TYPES = new Set([
   // Writes
   'UPDATE_SETTINGS', 'BOOST_TAB', 'CLEAR_BOOST', 'DISCARD_NOW',
-  'RESET_STATS', 'TOGGLE_POTATO_SITE',
+  'RESET_STATS', 'TOGGLE_POTATO_SITE', 'SET_SITE_RULE',
   // Reads that leak host lists, stats, or extension state. All legitimate callers
   // are popup / tests.js (sender.tab undefined) — the privileged check passes them
   // through and rejects any tab sender. Since SEC-01 (content script moved to the
@@ -42,8 +42,9 @@ export const PRIVILEGED_MESSAGE_TYPES = new Set([
   'GET_SETTINGS', 'GET_STATS', 'GET_BOOST_STATUS', 'GET_SITE_KILLERS'
 ]);
 
-export const MAX_WHITELIST = 199; // base + 199 = 10199, last id inside [10000, 10200)
-export const MAX_POTATO_SITES = 199; // BUG-105 — mirror the whitelist's bound; potatoSites had no cap
+export const MAX_PAUSED_SITES = 199; // one DNR allow rule each: base + 199 = 10199, last id inside [10000, 10200)
+export const MAX_SITE_RULES = 400;   // total site rules (paused + overrides + JS/image blocks)
+export const SETTINGS_SCHEMA_VERSION = 2; // 2.0: siteRules replaced whitelist + potatoSites
 
 // ---------- Constants ----------
 

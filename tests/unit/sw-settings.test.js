@@ -33,10 +33,13 @@ test('UPDATE_SETTINGS drops unknown keys and wrong-typed or out-of-range values'
   assert.equal(s.memoryPressureThresholdMB, 750);
 });
 
-test('whitelist is normalized, deduped and filtered, and gets DNR allow rules', async () => {
+test('a 1.x whitelist sent to UPDATE_SETTINGS becomes normalized paused site rules with DNR allow rules', async () => {
   await update({ ...DEFAULT_SETTINGS, whitelist: ['WWW.Example.com ', 'example.com', 'bad host', 'sub.foo.org', '8.8.8.8', '192.168.1.5'] });
   const s = await getSettings();
-  assert.deepEqual(s.whitelist, ['example.com', 'sub.foo.org', '192.168.1.5']);
+  assert.equal(s.whitelist, undefined);
+  assert.deepEqual(s.siteRules, {
+    'example.com': { paused: true }, 'sub.foo.org': { paused: true }, '192.168.1.5': { paused: true },
+  });
   const rules = sw.control.dynamicRules();
   const allow = rules.filter(r => r.id >= 10000 && r.id < 10200).map(r => r.condition.initiatorDomains[0]);
   const frame = rules.filter(r => r.id >= 10200 && r.id < 10400).map(r => r.condition.requestDomains[0]);
@@ -109,10 +112,10 @@ test('TOGGLE_POTATO_SITE writes contentSettings block patterns and clears them a
   const js = sw.chrome.contentSettings.javascript._rules;
   assert.equal(js.get('*://*.heavy.com/*'), 'block');
   assert.equal(js.get('*://heavy.com/*'), 'block');
-  assert.deepEqual((await getSettings()).potatoSites['heavy.com'], { js: true, img: false });
+  assert.deepEqual((await getSettings()).siteRules['heavy.com'], { jsBlocked: true });
   await sw.send({ type: 'TOGGLE_POTATO_SITE', host: 'heavy.com', js: false });
   assert.equal(js.size, 0);
-  assert.equal((await getSettings()).potatoSites['heavy.com'], undefined);
+  assert.equal((await getSettings()).siteRules['heavy.com'], undefined);
 });
 
 test('a whitelisted site is exempt from potato-mode blocks', async () => {

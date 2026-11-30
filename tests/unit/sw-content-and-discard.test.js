@@ -19,6 +19,12 @@ test('GET_CONTENT_SETTINGS derives the host from the sender, not the message', a
   assert.ok(r.detail.siteKillers.includes('ytd-comments#comments'));
 });
 
+test('an extension page in a tab (options) may ask about any host', async () => {
+  const tab = sw.control.addTab({ url: 'chrome-extension://testextid/options/options.html' });
+  const r = await sw.send({ type: 'GET_CONTENT_SETTINGS', host: 'bank.test' }, tabSender(tab));
+  assert.equal(r.detail.jsThrottleEnabled, false); // bank.test is paused
+});
+
 test('a whitelisted top page turns every feature off, in sub-frames too', async () => {
   const tab = sw.control.addTab({ url: 'https://bank.test/' });
   const top = await gcs(tab);

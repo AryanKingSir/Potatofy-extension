@@ -1,5 +1,6 @@
 import { DEFAULT_SETTINGS, ALLOWED_THRESHOLDS, ALLOWED_PRESSURE_MB } from '../lib/defaults.js';
 import { formatBytes, formatMs, normalizeHost } from '../lib/formatters.js';
+import { isSitePaused, matchingRuleHosts, pausedHosts } from '../lib/site-rules.js';
 
 // 1.1.2: detect packaged builds. Diagnostics suite is dev-only — gets hidden
 // when running under a Web Store install where update_url is set.
@@ -73,40 +74,39 @@ async function getActiveSite() {
   } catch { return { tabId, hostname: null }; }
 }
 
-// Mirrors service-worker.js's isHostWhitelisted — a plain `.includes()`
-// against the whitelist array missed suffix matches (e.g. a stored
-// "www.example.com" entry vs. the normalized "example.com" hostname), so the
-// popup could show "Whitelist This Site" for a host the SW already treats as
-// whitelisted.
-function isHostWhitelisted(hostname, whitelist) {
-  const host = normalizeHost(hostname);
-  return (whitelist || []).some(d => {
-    const dn = normalizeHost(d);
-    return host === dn || host.endsWith('.' + dn);
-  });
-}
-
 // N-3 — single place that merges a stored/changed settings blob over the
 // defaults, shared by loadSettings and the storage.onChanged listener so the
 // two can't drift.
 function mergeSettings(src) {
   const merged = { ...DEFAULT_SETTINGS, ...(src || {}) };
-  // The shallow spread above shares the nested whitelist/potatoSites default
-  // objects by reference when `src` doesn't provide them — a later in-place
-  // mutation (e.g. bindSiteActions' whitelist push/splice) would then corrupt
-  // the module-level DEFAULT_SETTINGS for the rest of the popup's lifetime.
-  merged.whitelist = Array.isArray(merged.whitelist) ? [...merged.whitelist] : [];
-  merged.potatoSites = { ...(merged.potatoSites || {}) };
+  // The shallow spread above shares the nested siteRules default object by
+  // reference when `src` doesn't provide it — a later in-place mutation would
+  // then corrupt the module-level DEFAULT_SETTINGS for the popup's lifetime.
+  merged.siteRules = structuredClone(merged.siteRules || {});
   return merged;
 }
 
 async function loadSettings() {
   try {
-    const data = await chrome.storage.local.get('settings');
-    currentSettings = mergeSettings(data.settings);
+    // Through the SW rather than storage directly: it converts settings still
+    // stored in the 1.x shape right after an update.
+    const reply = await chrome.runtime.sendMessage({ type: 'GET_SETTINGS' });
+    if (!reply || !reply.settings) throw new Error('no settings');
+    currentSettings = mergeSettings(reply.settings);
   } catch (e) {
     currentSettings = mergeSettings({});
   }
+}
+
+// Replaces one host's site rule in the SW (null deletes it).
+async function sendSiteRule(host, rule) {
+  const reply = await chrome.runtime.sendMessage({ type: 'SET_SITE_RULE', host, rule });
+  if (!reply || !reply.ok) throw new Error('save failed');
+}
+
+// The rule stored for exactly this host (not inherited from a parent domain).
+function ownRule(host) {
+  return (currentSettings.siteRules || {})[host] || {};
 }
 
 let toastTimer = null;
@@ -138,12 +138,12 @@ function showToast(msg) {
 }
 
 async function pushSettings() {
-  // potatoSites is omitted (undefined is dropped from the message) — the SW
-  // keeps its stored per-site map, which only TOGGLE_POTATO_SITE changes. A
-  // stale copy here would otherwise overwrite a just-made Kill JS/images change.
+  // siteRules is omitted (undefined is dropped from the message) — the SW
+  // keeps its stored rules, which only SET_SITE_RULE / TOGGLE_POTATO_SITE
+  // change. A stale copy here would otherwise overwrite a just-made site change.
   const reply = await chrome.runtime.sendMessage({
     type: 'UPDATE_SETTINGS',
-    settings: { ...currentSettings, potatoSites: undefined }
+    settings: { ...currentSettings, siteRules: undefined }
   });
   // ok:true means the settings were saved; rulesOk:false means the SW couldn't
   // apply some blocking rules. Callers must NOT roll back in that case.
@@ -239,7 +239,7 @@ function renderWhitelistButton() {
   els.boostBtn.disabled = false;
   els.killJsBtn.disabled = false;
   els.killImgBtn.disabled = false;
-  const isWl = isHostWhitelisted(currentHostname, currentSettings.whitelist);
+  const isWl = isSitePaused(currentHostname, currentSettings);
   if (isWl) {
     els.whitelistBtn.textContent = 'Remove from Whitelist';
     els.whitelistBtn.classList.add('remove');
@@ -247,7 +247,8 @@ function renderWhitelistButton() {
     els.whitelistBtn.textContent = 'Whitelist This Site';
     els.whitelistBtn.classList.remove('remove');
   }
-  const potato = (currentSettings.potatoSites || {})[currentHostname] || { js: false, img: false };
+  const own = ownRule(currentHostname);
+  const potato = { js: !!own.jsBlocked, img: !!own.imagesBlocked };
   els.killJsBtn.textContent = potato.js ? 'Restore JS here' : 'Kill JS here';
   els.killImgBtn.textContent = potato.img ? 'Restore images here' : 'Kill images here';
   els.killJsBtn.classList.toggle('active', !!potato.js);
@@ -284,7 +285,7 @@ function renderSectionMeta() {
 
 function renderWhitelistList() {
   els.whitelistList.replaceChildren();
-  const list = currentSettings.whitelist || [];
+  const list = pausedHosts(currentSettings);
   els.whitelistCount.textContent = String(list.length);
   for (const host of list) {
     const li = document.createElement('li');
@@ -294,21 +295,14 @@ function renderWhitelistList() {
     btn.textContent = '×';
     btn.title = `Remove ${host}`;
     btn.addEventListener('click', async () => {
-      // H-6 — read the live whitelist inside the handler instead of closing over
-      // the render-time `list`. A settings update (storage.onChanged) can replace
-      // currentSettings.whitelist between renders; filtering the stale array would
-      // silently drop any entries added since this row was rendered.
-      const prev = currentSettings.whitelist || [];
+      // H-6 — read the live rule inside the handler instead of closing over the
+      // render-time one; storage.onChanged re-renders once the SW has saved.
+      btn.disabled = true;
       try {
-        currentSettings.whitelist = prev.filter(h => h !== host);
-        const reply = await pushSettings();
-        if (!reply || !reply.ok) throw new Error('save failed');
-        renderAll();
+        const { paused, ...rest } = ownRule(host);
+        await sendSiteRule(host, rest);
       } catch (e) {
-        // Revert — otherwise the row visually disappears even though the SW
-        // never actually removed it from the persisted whitelist.
-        currentSettings.whitelist = prev;
-        renderAll();
+        btn.disabled = false;
         showToast('Failed to save — please try again');
       }
     });
@@ -320,15 +314,15 @@ function renderWhitelistList() {
 
 function renderPotatoList() {
   els.potatoList.replaceChildren();
-  const sites = currentSettings.potatoSites || {};
-  const hosts = Object.keys(sites);
+  const sites = currentSettings.siteRules || {};
+  const hosts = Object.keys(sites).filter(h => sites[h].jsBlocked || sites[h].imagesBlocked);
   els.potatoCount.textContent = String(hosts.length);
   for (const host of hosts) {
     const li = document.createElement('li');
     const span = document.createElement('span');
     const flags = [];
-    if (sites[host].js) flags.push('JS off');
-    if (sites[host].img) flags.push('IMG off');
+    if (sites[host].jsBlocked) flags.push('JS off');
+    if (sites[host].imagesBlocked) flags.push('IMG off');
     span.textContent = `${host} — ${flags.join(', ') || 'idle'}`;
     const btn = document.createElement('button');
     btn.textContent = '×';
@@ -562,42 +556,49 @@ function bindSuspendControls() {
   });
 }
 
+// Optimistic local copy of a JS/images flag change (the SW already saved it),
+// so the button doesn't flash back before storage.onChanged arrives.
+function setOwnRuleFlag(host, key, on) {
+  const rules = { ...(currentSettings.siteRules || {}) };
+  const rule = { ...(rules[host] || {}) };
+  if (on) rule[key] = true; else delete rule[key];
+  if (Object.keys(rule).length) rules[host] = rule; else delete rules[host];
+  currentSettings.siteRules = rules;
+}
+
 function bindSiteActions() {
   els.whitelistBtn.addEventListener('click', async () => {
-    if (!currentHostname) return;
-    const prevList = currentSettings.whitelist || [];
-    // Clone instead of mutating in place — the live array can be replaced by
-    // a concurrent storage.onChanged update between the read and the write,
-    // orphaning an in-place push/splice on the old array reference.
-    let list = [...prevList];
-    let removedParents = [];
-    if (isHostWhitelisted(currentHostname, list)) {
-      // Remove every entry that whitelists this host — including a parent
-      // domain (e.g. "example.com" while on "sub.example.com"). An exact
-      // indexOf match missed those, so the "Remove" button added the subdomain
-      // instead and the site could never be un-whitelisted from its own page.
-      const matches = list.filter(d => isHostWhitelisted(currentHostname, [d]));
-      list = list.filter(d => !matches.includes(d));
-      removedParents = matches.filter(d => normalizeHost(d) !== currentHostname);
-    } else {
-      if (list.length >= MAX_WHITELIST) {
-        showToast(`Whitelist limit reached (${MAX_WHITELIST}). Remove an entry first.`);
-        return;
-      }
-      list.push(currentHostname);
-    }
-    currentSettings.whitelist = list;
+    const host = currentHostname;
+    if (!host) return;
+    const rules = currentSettings.siteRules || {};
     // 1.1.3 G3: disable while the SW round-trip is in flight so a fast
     // double-click can't re-add a just-removed host (or vice versa).
     // renderWhitelistButton re-enables when renderAll runs.
     els.whitelistBtn.disabled = true;
     try {
-      const reply = await pushSettings();
-      if (!reply || !reply.ok) throw new Error('save failed');
+      if (isSitePaused(host, currentSettings)) {
+        // Unpause every rule that covers this host — including a parent domain
+        // (e.g. "example.com" while on "sub.example.com"); otherwise the site
+        // could never be un-paused from its own page.
+        const covering = matchingRuleHosts(host, rules).filter(h => rules[h].paused);
+        for (const h of covering) {
+          const { paused, ...rest } = rules[h];
+          await sendSiteRule(h, rest);
+        }
+        const parents = covering.filter(h => h !== host);
+        if (parents.length) showToast(`Removed ${parents.join(', ')} from whitelist`);
+      } else {
+        if (pausedHosts(currentSettings).length >= MAX_WHITELIST) {
+          showToast(`Whitelist limit reached (${MAX_WHITELIST}). Remove an entry first.`);
+          renderWhitelistButton();
+          return;
+        }
+        await sendSiteRule(host, { ...ownRule(host), paused: true });
+      }
+      await loadSettings();
       renderAll();
-      if (removedParents.length) showToast(`Removed ${removedParents.join(', ')} from whitelist`);
     } catch (e) {
-      currentSettings.whitelist = prevList;
+      await loadSettings();
       renderAll();
       showToast('Failed to save — please try again');
     }
@@ -653,8 +654,7 @@ function bindSiteActions() {
   els.killJsBtn.addEventListener('click', async () => {
     const host = currentHostname;
     if (!host) return;
-    const current = (currentSettings.potatoSites || {})[host] || { js: false, img: false };
-    const nextJs = !current.js;
+    const nextJs = !ownRule(host).jsBlocked;
     els.killJsBtn.disabled = true;
     try {
       const reply = await chrome.runtime.sendMessage({
@@ -665,11 +665,7 @@ function bindSiteActions() {
       // which re-reads chrome.storage.local and could race the SW's async
       // write — briefly flashing the pre-toggle state back before the
       // storage.onChanged listener corrected it a moment later.
-      const sites = { ...(currentSettings.potatoSites || {}) };
-      const next = { js: nextJs, img: current.img };
-      if (!next.js && !next.img) delete sites[host];
-      else sites[host] = next;
-      currentSettings.potatoSites = sites;
+      setOwnRuleFlag(host, 'jsBlocked', nextJs);
       renderAll();
       // contentSettings only apply to the next page load.
       showToast('Saved — reload the page to apply');
@@ -685,19 +681,14 @@ function bindSiteActions() {
   els.killImgBtn.addEventListener('click', async () => {
     const host = currentHostname; // #1 — see killJsBtn
     if (!host) return;
-    const current = (currentSettings.potatoSites || {})[host] || { js: false, img: false };
-    const nextImg = !current.img;
+    const nextImg = !ownRule(host).imagesBlocked;
     els.killImgBtn.disabled = true;
     try {
       const reply = await chrome.runtime.sendMessage({
         type: 'TOGGLE_POTATO_SITE', host, img: nextImg
       });
       if (!reply || !reply.ok) throw new Error('save failed');
-      const sites = { ...(currentSettings.potatoSites || {}) };
-      const next = { js: current.js, img: nextImg };
-      if (!next.js && !next.img) delete sites[host];
-      else sites[host] = next;
-      currentSettings.potatoSites = sites;
+      setOwnRuleFlag(host, 'imagesBlocked', nextImg);
       renderAll();
       // contentSettings only apply to the next page load.
       showToast('Saved — reload the page to apply');

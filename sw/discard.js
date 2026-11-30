@@ -3,7 +3,7 @@
 import { ALLOWED_THRESHOLDS } from '../lib/defaults.js';
 import { STATS_WEIGHTS } from '../lib/stats-weights.js';
 import { PRESSURE_MIN_AGE_MS } from './constants.js';
-import { isHostWhitelisted } from './hosts.js';
+import { effectiveSiteRule } from '../lib/site-rules.js';
 import { getSettings } from './settings.js';
 import { withLock, _wakeReady } from './state.js';
 import { bufferIncrement } from './stats.js';
@@ -11,7 +11,10 @@ import { tabLastActive, dirtyTabs } from './tabs.js';
 
 // ---------- Tab discard ----------
 
-export function shouldSkipTabForDiscard(tab, activeTabIdInWindow, whitelist) {
+// `idle` = the idle-timer path, which only discards where tab suspension is
+// enabled for the tab's site (globally, or forced on by a site rule). Memory
+// pressure and "Suspend now" apply everywhere except sites that opted out.
+export function shouldSkipTabForDiscard(tab, activeTabIdInWindow, settings, { idle = false } = {}) {
   if (tab.active && tab.id === activeTabIdInWindow) return true;
   if (tab.pinned) return true;
   if (tab.discarded) return true;
@@ -27,11 +30,23 @@ export function shouldSkipTabForDiscard(tab, activeTabIdInWindow, whitelist) {
   if (tab.url.startsWith('devtools://')) return true;
   if (tab.url.startsWith('about:')) return true;
   if (tab.url.startsWith('file://')) return true;
-  // A whitelisted site opts out of ALL Potatofy features, tab suspension included.
-  try {
-    if (isHostWhitelisted(new URL(tab.url).hostname, whitelist)) return true;
-  } catch (e) {}
+  let host;
+  try { host = new URL(tab.url).hostname; } catch (e) { return true; }
+  const site = effectiveSiteRule(host, settings.siteRules);
+  // A paused site opts out of ALL Potatofy features, tab suspension included,
+  // and a site rule can switch suspension off just for that site.
+  if (site.paused) return true;
+  const suspend = 'tabSuspendEnabled' in site.overrides ? site.overrides.tabSuspendEnabled : null;
+  if (suspend === false) return true;
+  if (idle && !(suspend ?? settings.tabSuspendEnabled)) return true;
   return false;
+}
+
+// True when idle suspension can apply anywhere: globally, or on a site that
+// forces it on.
+function idleSuspendActive(settings) {
+  if (settings.tabSuspendEnabled) return true;
+  return Object.values(settings.siteRules || {}).some(r => r.overrides && r.overrides.tabSuspendEnabled === true);
 }
 
 // ALARM_IDLE and ALARM_PRESSURE both fire every minute and can land at the
@@ -48,10 +63,10 @@ export async function discardEligibleTabs(opts) {
 // `maxCount` (optional) caps how many tabs are discarded, least-recently-active
 // first — the memory-pressure path uses it to free roughly what it needs instead
 // of discarding every eligible tab at once.
-export async function discardEligibleTabsLocked({ minIdleMs = 0, maxCount = 0 } = {}) {
+export async function discardEligibleTabsLocked({ minIdleMs = 0, maxCount = 0, idle = false } = {}) {
   const now = Date.now();
   const windows = await chrome.windows.getAll({ populate: true });
-  const { whitelist } = await getSettings();
+  const settings = await getSettings();
   // When Chrome itself isn't the focused app, no window reports focused:true,
   // which left the tab the user was just looking at unprotected. Fall back to
   // the last-focused window so its active tab stays exempt.
@@ -71,7 +86,7 @@ export async function discardEligibleTabsLocked({ minIdleMs = 0, maxCount = 0 } 
     const activeTab = isFrontWindow ? (win.tabs || []).find(t => t.active) : null;
     const activeId = activeTab ? activeTab.id : -1;
     for (const tab of (win.tabs || [])) {
-      if (shouldSkipTabForDiscard(tab, activeId, whitelist)) continue;
+      if (shouldSkipTabForDiscard(tab, activeId, settings, { idle })) continue;
       // QA-01 — fall back to the tab's own lastAccessed (Chrome 121+), then to
       // `now`, when we have no recorded activity. Tabs that pre-existed this SW
       // wake or were restored on browser startup have no tabLastActive entry
@@ -140,12 +155,12 @@ export async function discardEligibleTabsLocked({ minIdleMs = 0, maxCount = 0 } 
 export async function checkIdleTabs() {
   await _wakeReady;
   const settings = await getSettings();
-  if (!settings.tabSuspendEnabled) return;
+  if (!idleSuspendActive(settings)) return;
   const minutes = ALLOWED_THRESHOLDS.includes(Number(settings.idleThresholdMinutes))
     ? Number(settings.idleThresholdMinutes)
     : 5;
   const idleMs = Math.max(1, minutes) * 60 * 1000;
-  await discardEligibleTabs({ minIdleMs: idleMs });
+  await discardEligibleTabs({ minIdleMs: idleMs, idle: true });
 }
 
 // ---------- Memory pressure ----------

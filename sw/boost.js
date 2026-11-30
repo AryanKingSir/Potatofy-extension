@@ -3,7 +3,8 @@
 import { normalizeHost } from '../lib/formatters.js';
 import { BOOST_RULE_BASE } from './constants.js';
 import { buildThirdPartyBlockRule } from './dnr.js';
-import { isHostWhitelisted, isValidInitiatorDomain } from './hosts.js';
+import { isSitePaused } from '../lib/site-rules.js';
+import { isValidInitiatorDomain } from './hosts.js';
 import { getSettings } from './settings.js';
 import { withLock, _wakeReady } from './state.js';
 
@@ -158,10 +159,11 @@ export async function boostTab(tabId, host) {
     // between our pre-check and the rule install. Boost rules use priority
     // 50; whitelist allow rules use priority 100 — installing both would
     // silently no-op the boost and lie to the popup.
-    // M-9 — use isHostWhitelisted so `www.` normalization matches the canonical
-    // whitelist path (the old inline check missed `www.example.com` vs `example.com`).
+    // M-9 — isSitePaused normalizes `www.` like every other site-rule lookup
+    // (the old inline check missed `www.example.com` vs `example.com`). The
+    // reply keeps its 1.x name ('whitelisted') for the popup.
     const settings = await getSettings();
-    if (isHostWhitelisted(host, settings.whitelist)) {
+    if (isSitePaused(host, settings)) {
       return { ok: false, reason: 'whitelisted' };
     }
 

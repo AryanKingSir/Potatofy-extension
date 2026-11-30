@@ -1,9 +1,10 @@
 // declarativeNetRequest rules, contentSettings sync and match polling.
 
 import { normalizeHost } from '../lib/formatters.js';
-import { MAX_WHITELIST, MAX_POTATO_SITES, STATIC_RULESET_ID, FONT_RULESET_ID, FIRST_PARTY_CDN_RULESET_ID, FONT_ALLOW_RULE_MIN_ID, DYNAMIC_RULE_WHITELIST_BASE, DYNAMIC_RULE_WHITELIST_FRAME_BASE, DYNAMIC_RULE_3P_SCRIPT_ID, DYNAMIC_RULE_3P_IMAGE_ID, BOOST_RULE_BASE, DNR_POLL_WINDOW_MS } from './constants.js';
-import { isHostWhitelisted, isValidInitiatorDomain, isDnrInitiatorDomain } from './hosts.js';
-import { getSettings, saveSettingsLocked } from './settings.js';
+import { isSitePaused, pausedHosts, isEmptySiteRule } from '../lib/site-rules.js';
+import { MAX_PAUSED_SITES, MAX_SITE_RULES, STATIC_RULESET_ID, FONT_RULESET_ID, FIRST_PARTY_CDN_RULESET_ID, FONT_ALLOW_RULE_MIN_ID, DYNAMIC_RULE_WHITELIST_BASE, DYNAMIC_RULE_WHITELIST_FRAME_BASE, DYNAMIC_RULE_3P_SCRIPT_ID, DYNAMIC_RULE_3P_IMAGE_ID, BOOST_RULE_BASE, DNR_POLL_WINDOW_MS } from './constants.js';
+import { isValidInitiatorDomain, isDnrInitiatorDomain } from './hosts.js';
+import { getSettings, saveSettingsLocked, validateSettings } from './settings.js';
 import { withLock, _wakeReady } from './state.js';
 import { bufferIncrement } from './stats.js';
 
@@ -88,15 +89,15 @@ export async function syncDynamicRulesLocked(settings) {
     // must survive a settings update.
     const removeRuleIds = Array.from(new Set(existing.filter(r => inManagedRange(r.id)).map(r => r.id)));
 
-    // Hard cap at MAX_WHITELIST so we never emit IDs outside [10000, 10200) /
+    // Hard cap at MAX_PAUSED_SITES so we never emit IDs outside [10000, 10200) /
     // [10200, 10400) (the initiator-allow and allowAllRequests ranges).
     // Anything past the cap would orphan rules — inManagedRange wouldn't pick
     // them up on the next sync and they'd accumulate until the 5000-rule
     // dynamic budget is exhausted.
     // QA-14 — emit DNR allow-rules only for DNR-matchable hosts (skips bare IPs).
-    const valid = (settings.whitelist || [])
+    const valid = pausedHosts(settings)
       .filter(isDnrInitiatorDomain)
-      .slice(0, MAX_WHITELIST);
+      .slice(0, MAX_PAUSED_SITES);
     const addRules = valid.map((h, i) => buildWhitelistRule(h, DYNAMIC_RULE_WHITELIST_BASE + i));
     valid.forEach((h, i) => addRules.push(buildWhitelistFrameRule(h, DYNAMIC_RULE_WHITELIST_FRAME_BASE + i)));
 
@@ -168,9 +169,9 @@ export async function reconcileStaticRulesets(settings) {
   }
 }
 
-// ---------- contentSettings (per-site Potato Mode — R4 only, NOT used by Boost) ----------
+// ---------- contentSettings (per-site JS / image blocking — NOT used by Boost) ----------
 
-export async function syncPotatoSites() {
+export async function syncContentSettings() {
   if (!chrome.contentSettings) return true;
   // QA-05 — reconcile from scratch: clear ALL of the extension's own
   // contentSettings overrides, then write ONLY active 'block' rules. The old code
@@ -181,24 +182,23 @@ export async function syncPotatoSites() {
   try { await chrome.contentSettings.javascript.clear({}); } catch (e) {}
   try { await chrome.contentSettings.images.clear({}); } catch (e) {}
   const settings = await getSettings();
-  const whitelist = settings.whitelist || [];
-  const sites = settings.potatoSites || {};
   const jobs = [];
-  for (const [host, opts] of Object.entries(sites)) {
+  for (const [host, rule] of Object.entries(settings.siteRules || {})) {
+    if (!rule.jsBlocked && !rule.imagesBlocked) continue;
     if (!isValidInitiatorDomain(host)) continue;
-    // Whitelisting a site must exempt it from potato-mode blocks too —
-    // otherwise a whitelisted domain with a leftover potatoSites entry stays
-    // blocked despite the user explicitly opting it out.
-    if (isHostWhitelisted(host, whitelist)) continue;
+    // A paused site is exempt from these blocks too — otherwise pausing a site
+    // with a leftover JS/image block keeps it blocked despite the user
+    // explicitly opting it out.
+    if (isSitePaused(host, settings)) continue;
     // IP hosts have no subdomains, and a `*.` wildcard on an IP isn't a valid
     // content-settings pattern — emitting it made every sync report failure.
     const isIp = /^(?:\d{1,3}\.){3}\d{1,3}$/.test(host);
     const patterns = isIp ? [`*://${host}/*`] : [`*://*.${host}/*`, `*://${host}/*`];
     for (const primaryPattern of patterns) {
-      if (opts.js) {
+      if (rule.jsBlocked) {
         jobs.push(chrome.contentSettings.javascript.set({ primaryPattern, setting: 'block' }));
       }
-      if (opts.img) {
+      if (rule.imagesBlocked) {
         jobs.push(chrome.contentSettings.images.set({ primaryPattern, setting: 'block' }));
       }
     }
@@ -207,42 +207,52 @@ export async function syncPotatoSites() {
   return !results.some(r => r.status === 'rejected');
 }
 
-export async function setPotatoSite(host, opts) {
+// Read-modify-write of one site rule. `mutate(rule)` edits a copy of the
+// host's current rule (or {}); returning false aborts. The result goes through
+// validateSettings (shape + caps) before saving, then the DNR allow rules and
+// contentSettings are re-synced. Returns false for an invalid host, an aborted
+// edit, or a new host past MAX_SITE_RULES.
+export async function updateSiteRule(host, mutate) {
   if (!isValidInitiatorDomain(host)) return false;
   const cleanHost = normalizeHost(host);
   // QA-02 — read + modify + write atomically under the settings lock so a
   // concurrent UPDATE_SETTINGS can't clobber this per-site change (or vice-versa).
   // saveSettingsLocked (not saveSettings) avoids re-entering the held lock.
-  const applied = await withLock('settings', async () => {
+  const saved = await withLock('settings', async () => {
     const settings = await getSettings();
-    const sites = { ...(settings.potatoSites || {}) };
-    const current = sites[cleanHost] || { js: false, img: false };
-    const next = {
-      js:  opts.js  !== undefined ? !!opts.js  : current.js,
-      img: opts.img !== undefined ? !!opts.img : current.img
-    };
-    // BUG-2 — enforce the MAX_POTATO_SITES cap on this path too (previously
-    // only validateSettings() checked it); only blocks adding a genuinely
-    // new host, never an edit to one already present.
-    if (!(cleanHost in sites) && Object.keys(sites).length >= MAX_POTATO_SITES) return false;
-    if (!next.js && !next.img) delete sites[cleanHost];
-    else sites[cleanHost] = next;
-    settings.potatoSites = sites;
-    await saveSettingsLocked(settings);
-    return true;
+    const rules = settings.siteRules || {};
+    const existed = Object.prototype.hasOwnProperty.call(rules, cleanHost);
+    const rule = structuredClone(rules[cleanHost] || {});
+    if (mutate(rule) === false) return null;
+    if (isEmptySiteRule(rule)) {
+      delete rules[cleanHost];
+    } else {
+      if (!existed && Object.keys(rules).length >= MAX_SITE_RULES) return null;
+      rules[cleanHost] = rule;
+    }
+    const validated = validateSettings({ ...settings, siteRules: rules });
+    await saveSettingsLocked(validated);
+    return validated;
   });
+  if (!saved) return false;
 
-  if (!applied) return false;
-
-  // QA-05 — reconcile contentSettings (clear-all + re-apply only active blocks)
-  // under the same 'dnr' lock the other sync paths (bootstrap, UPDATE_SETTINGS)
-  // use, so the clear can't interleave with a concurrent reconcile.
-  if (chrome.contentSettings) {
-    await withLock('dnr', () => syncPotatoSites());
-  }
+  // QA-05 — reconcile under the same 'dnr' lock the other sync paths
+  // (bootstrap, UPDATE_SETTINGS) use, so a clear can't interleave with a
+  // concurrent reconcile.
+  await withLock('dnr', async () => {
+    await syncDynamicRulesLocked(saved);
+    await syncContentSettings();
+  });
   return true;
 }
 
+// 1.x "Kill JS / Kill images here" — kept as its own message for the popup.
+export async function setPotatoSite(host, opts) {
+  return updateSiteRule(host, (rule) => {
+    if (opts.js !== undefined) { if (opts.js) rule.jsBlocked = true; else delete rule.jsBlocked; }
+    if (opts.img !== undefined) { if (opts.img) rule.imagesBlocked = true; else delete rule.imagesBlocked; }
+  });
+}
 
 // ---------- DNR feedback (production-safe via polling) ----------
 // `getMatchedRules` works in both packaged and unpacked builds when

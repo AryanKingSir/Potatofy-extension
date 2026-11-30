@@ -1,7 +1,7 @@
 // Builds the per-frame feature flags sent to content scripts.
 
 import { normalizeHost } from '../lib/formatters.js';
-import { isHostWhitelisted } from './hosts.js';
+import { resolveFeatures } from '../lib/site-rules.js';
 import { getSettings } from './settings.js';
 import { getSiteKillers } from './site-killers.js';
 
@@ -37,20 +37,16 @@ export const CONTENT_DETAIL_BOOL_KEYS = [
   'videoPauseEnabled', 'videoPreloadNoneEnabled', 'siteKillersEnabled'
 ];
 
-// `topHostname` is the tab's top-level host. A frame is treated as whitelisted
-// when EITHER its own host or the page embedding it is whitelisted — otherwise an
-// embedded player/payment iframe (or an about:blank ad frame, whose host is '')
-// on a whitelisted site still got every content feature applied.
+// `topHostname` is the tab's top-level host (omit for a top frame). Site rules
+// resolve per frame: a frame is fully off when either its own site or the page
+// embedding it is paused — otherwise an embedded player/payment iframe (or an
+// about:blank ad frame, whose host is '') on a paused site still got every
+// content feature applied — and the top page's overrides win over the frame's.
 export function buildContentDetailFromCache(hostname, settings, killerMap, topHostname) {
-  const whitelisted = isHostWhitelisted(hostname, settings.whitelist) ||
-    (!!topHostname && isHostWhitelisted(topHostname, settings.whitelist));
-  const siteKillers = (settings.siteKillersEnabled && !whitelisted)
-    ? killersForHost(hostname, killerMap)
-    : [];
+  const features = resolveFeatures(hostname, topHostname || hostname, settings);
+  const siteKillers = features.siteKillersEnabled ? killersForHost(hostname, killerMap) : [];
   const detail = { siteKillers };
-  for (const k of CONTENT_DETAIL_BOOL_KEYS) {
-    detail[k] = !!settings[k] && !whitelisted;
-  }
+  for (const k of CONTENT_DETAIL_BOOL_KEYS) detail[k] = features[k];
   return detail;
 }
 

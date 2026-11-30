@@ -2,12 +2,13 @@
 // (MV3 requires synchronous registration) and wires them to the sw/ modules.
 
 import { DEFAULT_SETTINGS } from './lib/defaults.js';
+import { applyPreset, suggestPreset } from './lib/presets.js';
 import { EMPTY_COUNTERS } from './lib/stats-weights.js';
 import { rehydrateBoostedTabs, clearBoostForTab, maybeClearBoostOnNavigation } from './sw/boost.js';
 import { scheduleBroadcast } from './sw/broadcast.js';
 import { ALARM_IDLE, ALARM_PRESSURE, ALARM_STATS_FLUSH, ALARM_TAB_PERSIST, ALARM_DNR_POLL } from './sw/constants.js';
 import { checkIdleTabs, getDeviceCapacityMB, checkMemoryPressure } from './sw/discard.js';
-import { syncDynamicRulesLocked, reconcileStaticRulesets, syncPotatoSites, pollDNRMatches } from './sw/dnr.js';
+import { syncDynamicRulesLocked, reconcileStaticRulesets, syncContentSettings, pollDNRMatches } from './sw/dnr.js';
 import { handleMessage } from './sw/messages.js';
 import { getSettings, saveSettings, migrateLegacySync, validateSettings } from './sw/settings.js';
 import { resetSiteKillerCache } from './sw/site-killers.js';
@@ -47,7 +48,7 @@ async function setupAlarms() {
 
 // ---------- Lifecycle ----------
 
-async function bootstrap(isStartup) {
+async function bootstrap(isStartup, installReason) {
   // QA-07 — register alarms FIRST, in their own try/catch, so a failure in any
   // later step (migration, settings read, DNR sync) can't leave the extension
   // with no background tasks at all (tab suspension, stats flush, DNR poll, memory
@@ -56,13 +57,19 @@ async function bootstrap(isStartup) {
   try { await setupAlarms(); } catch (e) { console.warn('[Potatofy] setupAlarms failed:', e); }
 
   await migrateLegacySync();
+  // A first install with nothing stored (and nothing imported from cloud sync
+  // above) starts from the preset suggested for this device's RAM.
+  const freshInstall = installReason === 'install' &&
+    !(await chrome.storage.local.get('settings')).settings;
   // H-4 — wait for in-memory state (boostedTabs, tabLastActive, statsHot) to
   // rehydrate before saveSettings fires a storage.onChanged broadcast and before
   // any early GET_BOOST_STATUS query, so neither observes empty state.
   await _wakeReady;
-  const settings = await getSettings();
+  let settings = await getSettings();
+  if (freshInstall) settings = applyPreset(settings, suggestPreset(await getDeviceCapacityMB()));
   if (!isStartup) {
-    // validateSettings also normalizes legacy whitelist entries (L4).
+    // Rewrites 1.x settings (whitelist/potatoSites) in the 2.0 siteRules shape
+    // and normalizes everything else (L4).
     await saveSettings(validateSettings({ ...DEFAULT_SETTINGS, ...settings }));
   }
   // H-5 / M-8 — run the static-ruleset reconcile, dynamic-rule sync, and
@@ -71,14 +78,14 @@ async function bootstrap(isStartup) {
   // could interleave and then be overwritten by bootstrap's later sync.
   //
   // NEW-BUG-2 — reconcileStaticRulesets previously received the pre-saveSettings
-  // snapshot while syncDynamicRulesLocked/syncPotatoSites called getSettings()
+  // snapshot while syncDynamicRulesLocked/syncContentSettings called getSettings()
   // internally and saw the post-save state. Re-read inside the lock so all three
   // functions operate on the same settings version.
   await withLock('dnr', async () => {
     const current = await getSettings();
     await reconcileStaticRulesets(current);
     await syncDynamicRulesLocked(current);
-    await syncPotatoSites();
+    await syncContentSettings();
   });
   await getDeviceCapacityMB();
   if (isStartup) {
@@ -106,12 +113,12 @@ startWake(async () => {
   await rehydrateDirtyTabs();
 });
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
   // An extension update can ship a new rules/site-killers.json while the SW
   // stays alive across the update; without this, the stale cached version
   // would keep serving until the next SW restart.
   resetSiteKillerCache();
-  bootstrap(false).catch(e => console.error('[Potatofy] bootstrap (install) failed:', e));
+  bootstrap(false, details && details.reason).catch(e => console.error('[Potatofy] bootstrap (install) failed:', e));
 });
 chrome.runtime.onStartup.addListener(() => {
   bootstrap(true).catch(e => console.error('[Potatofy] bootstrap (startup) failed:', e));

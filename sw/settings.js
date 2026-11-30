@@ -2,7 +2,8 @@
 
 import { DEFAULT_SETTINGS, ALLOWED_THRESHOLDS, ALLOWED_PRESSURE_MB } from '../lib/defaults.js';
 import { normalizeHost } from '../lib/formatters.js';
-import { BOOLEAN_SETTING_KEYS, MAX_WHITELIST, MAX_POTATO_SITES } from './constants.js';
+import { SITE_OVERRIDE_KEYS, isEmptySiteRule } from '../lib/site-rules.js';
+import { BOOLEAN_SETTING_KEYS, MAX_PAUSED_SITES, MAX_SITE_RULES, SETTINGS_SCHEMA_VERSION } from './constants.js';
 import { isValidInitiatorDomain } from './hosts.js';
 import { withLock } from './state.js';
 
@@ -13,11 +14,15 @@ import { withLock } from './state.js';
 
 export async function getSettings() {
   const { settings } = await chrome.storage.local.get('settings');
+  // A pre-2.0 blob (whitelist/potatoSites, no schemaVersion) can still be in
+  // storage when the worker wakes after an update and handles an event before
+  // bootstrap() has rewritten it — convert it on read.
+  if (settings && settings.schemaVersion !== SETTINGS_SCHEMA_VERSION) return validateSettings(settings);
   const merged = { ...DEFAULT_SETTINGS, ...(settings || {}) };
-  // Shallow-spread above still shares the nested potatoSites object with the
-  // stored value — clone it so callers mutating the returned settings can't
+  // The shallow spread above shares the nested siteRules objects with the
+  // stored value — deep-clone so callers mutating the returned settings can't
   // corrupt storage-backed state before it's written back.
-  merged.potatoSites = { ...(merged.potatoSites || {}) };
+  merged.siteRules = structuredClone(merged.siteRules || {});
   return merged;
 }
 
@@ -31,30 +36,28 @@ export async function saveSettingsLocked(settings) {
   const { settings: prevSettings } = await chrome.storage.local.get('settings');
   await chrome.storage.local.set({ settings });
   if (settings.useCloudSync) {
-    // Privacy default: ship only feature toggles + numeric thresholds. The
-    // whitelist and per-site potato map describe browsing habits and stay
-    // local unless the user explicitly opts in via syncHostsToCloud.
+    // Privacy default: ship only feature toggles + numeric thresholds. Site
+    // rules describe browsing habits and stay local unless the user
+    // explicitly opts in via syncHostsToCloud.
     const syncPayload = { ...settings };
     if (!settings.syncHostsToCloud) {
       // 1.1.3 — actively purge host data that pre-existed the opt-out.
-      // Without this, a previously-synced whitelist lingers on Google's
+      // Without this, previously-synced site rules linger on Google's
       // servers and can be re-imported on a fresh device via
       // migrateLegacySync (Sec.HIGH.4). The write below already replaces the
       // whole `settings` key with a host-free payload, so that alone
       // guarantees the purge — no need to separately read+clean+write first.
-      delete syncPayload.whitelist;
-      delete syncPayload.potatoSites;
+      delete syncPayload.siteRules;
     }
     // 1.1.3 — chrome.storage.sync enforces an 8KB-per-item quota. A large
-    // whitelist/potatoSites payload can silently exceed it; detect that before
+    // siteRules payload can silently exceed it; detect that before
     // writing and drop the host data (falling back to the toggles-only payload)
     // instead of letting the whole write reject into a swallowed, invisible
     // failure. Also log so a still-oversized payload's failure isn't silent.
     const quota = chrome.storage.sync.QUOTA_BYTES_PER_ITEM || 8192;
-    if (JSON.stringify(syncPayload).length > quota && (syncPayload.whitelist || syncPayload.potatoSites)) {
+    if (JSON.stringify(syncPayload).length > quota && syncPayload.siteRules) {
       console.warn('[Potatofy] cloud sync payload exceeds quota; omitting host data');
-      delete syncPayload.whitelist;
-      delete syncPayload.potatoSites;
+      delete syncPayload.siteRules;
     }
     try {
       await chrome.storage.sync.set({ settings: syncPayload });
@@ -105,6 +108,7 @@ export async function migrateLegacySync() {
 
 export function validateSettings(raw) {
   const out = { ...DEFAULT_SETTINGS };
+  out.siteRules = Object.create(null);
   if (!raw || typeof raw !== 'object') return out;
   for (const k of BOOLEAN_SETTING_KEYS) {
     if (typeof raw[k] === 'boolean') out[k] = raw[k];
@@ -113,45 +117,75 @@ export function validateSettings(raw) {
   if (ALLOWED_THRESHOLDS.includes(idleN)) out.idleThresholdMinutes = idleN;
   const pressureN = Number(raw.memoryPressureThresholdMB);
   if (ALLOWED_PRESSURE_MB.includes(pressureN)) out.memoryPressureThresholdMB = pressureN;
-  if (Array.isArray(raw.whitelist)) {
-    // Store entries normalized (lowercase, trimmed, no www.) and deduped. The
-    // DNR allow-rules use the stored string verbatim, while isHostWhitelisted
-    // normalizes — a raw legacy/synced "WWW.Example.com " made the two disagree
-    // (and DNR rejects uppercase domains outright).
-    const hosts = raw.whitelist
-      .filter(h => typeof h === 'string')
-      .map(normalizeHost)
-      .filter(isValidInitiatorDomain);
-    out.whitelist = [...new Set(hosts)].slice(0, MAX_WHITELIST);
-  }
-  // 1.1.3 — explicit Object.prototype check guards against prototype-pollution
-  // sources that aren't plain literals (Proxy, Object.create(null), modified
-  // prototypes from a compromised parse path). Output uses Object.create(null)
-  // so even a future bug here cannot pollute Object.prototype downstream.
-  // M-5 — accept both a plain-object and a null-prototype map. The validator's
-  // own output uses Object.create(null); requiring exactly Object.prototype
-  // meant a re-validation of that output (same SW lifetime) would silently wipe
-  // every per-site override. null and Object.prototype are both pollution-safe.
-  const potatoProto = raw.potatoSites && typeof raw.potatoSites === 'object'
-    ? Object.getPrototypeOf(raw.potatoSites)
-    : false;
-  if (
-    raw.potatoSites &&
-    typeof raw.potatoSites === 'object' &&
-    !Array.isArray(raw.potatoSites) &&
-    (potatoProto === Object.prototype || potatoProto === null)
-  ) {
-    const sites = Object.create(null);
-    for (const [k, v] of Object.entries(raw.potatoSites)) {
-      if (Object.keys(sites).length >= MAX_POTATO_SITES) break;
-      // LOGIC-02 — store keys normalized (lowercase, no www.) so they match the
-      // normalized lookups in setPotatoSite instead of creating a duplicate entry.
-      const key = normalizeHost(k);
-      if (isValidInitiatorDomain(key) && v && typeof v === 'object' && !Array.isArray(v)) {
-        sites[key] = { js: !!v.js, img: !!v.img };
+
+  const rules = Object.create(null);
+  // Hosts are stored normalized (lowercase, trimmed, no www.) — DNR rejects
+  // uppercase domains, and the site-rule lookups normalize too.
+  const ruleFor = (host) => {
+    const key = normalizeHost(host);
+    if (!isValidInitiatorDomain(key)) return null;
+    if (!rules[key]) rules[key] = {};
+    return rules[key];
+  };
+
+  if (isPlainMap(raw.siteRules)) {
+    for (const [host, r] of Object.entries(raw.siteRules)) {
+      if (!isPlainMap(r)) continue;
+      const rule = ruleFor(host);
+      if (!rule) continue;
+      if (r.paused === true) rule.paused = true;
+      if (r.jsBlocked === true) rule.jsBlocked = true;
+      if (r.imagesBlocked === true) rule.imagesBlocked = true;
+      if (isPlainMap(r.overrides)) {
+        for (const k of SITE_OVERRIDE_KEYS) {
+          if (typeof r.overrides[k] === 'boolean') {
+            if (!rule.overrides) rule.overrides = {};
+            rule.overrides[k] = r.overrides[k];
+          }
+        }
       }
     }
-    out.potatoSites = sites;
+  }
+
+  // Pre-2.0 fields. Stored 1.x settings are converted through here, and a
+  // caller still sending them (older diagnostics, synced data from a 1.x
+  // device) keeps 1.x meaning: the list it sends is the complete set of
+  // whitelisted / potato-mode hosts.
+  if (Array.isArray(raw.whitelist)) {
+    for (const rule of Object.values(rules)) delete rule.paused;
+    for (const h of raw.whitelist) {
+      if (typeof h !== 'string') continue;
+      const rule = ruleFor(h);
+      if (rule) rule.paused = true;
+    }
+  }
+  if (isPlainMap(raw.potatoSites)) {
+    for (const rule of Object.values(rules)) { delete rule.jsBlocked; delete rule.imagesBlocked; }
+    for (const [h, v] of Object.entries(raw.potatoSites)) {
+      if (!isPlainMap(v)) continue;
+      const rule = ruleFor(h);
+      if (!rule) continue;
+      if (v.js) rule.jsBlocked = true;
+      if (v.img) rule.imagesBlocked = true;
+    }
+  }
+
+  // Drop empty rules; cap the total, and the paused count at what the
+  // per-host DNR id range can hold.
+  let paused = 0;
+  for (const [host, rule] of Object.entries(rules)) {
+    if (rule.paused && ++paused > MAX_PAUSED_SITES) delete rule.paused;
+    if (isEmptySiteRule(rule)) continue;
+    if (Object.keys(out.siteRules).length >= MAX_SITE_RULES) break;
+    out.siteRules[host] = rule;
   }
   return out;
+}
+
+// Plain object or null-prototype map — both are pollution-safe. Anything else
+// (arrays, Proxies with exotic prototypes, class instances) is rejected.
+function isPlainMap(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
 }
