@@ -30,7 +30,7 @@ ZIP="potatofy-v${VERSION}.zip"
 echo "Building ${ZIP}..."
 rm -f "${ZIP}"
 
-# Strip the dev-only tests.js script tag from popup.html before packaging.
+# Strip the dev-only tests.js script tag from the extension pages before packaging.
 # Unpacked installs need the tag so the diagnostics button works; the packaged
 # ZIP excludes tests.js, so the tag would produce a broken resource reference
 # that CWS review automation flags as a policy violation.
@@ -44,13 +44,17 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "${STAGE}"' EXIT
 OUTDIR="$(pwd)"
 
-cp -R "${MANIFEST}" content-script.js main-throttle.js service-worker.js sw icons popup lib rules surrogates "${STAGE}/"
-python3 -c "
-with open('${STAGE}/popup/popup.html') as f:
+cp -R "${MANIFEST}" content-script.js main-throttle.js service-worker.js sw icons popup options lib rules surrogates "${STAGE}/"
+for page in popup/popup.html options/options.html; do
+  python3 -c "
+import sys
+p = sys.argv[1]
+with open(p) as f:
     lines = f.readlines()
-with open('${STAGE}/popup/popup.html', 'w') as f:
+with open(p, 'w') as f:
     f.writelines(l for l in lines if 'tests.js' not in l)
-"
+" "${STAGE}/${page}"
+done
 
 (cd "${STAGE}" && zip -r "${OUTDIR}/${ZIP}" \
   "${MANIFEST}" \
@@ -60,6 +64,7 @@ with open('${STAGE}/popup/popup.html', 'w') as f:
   sw/ \
   icons/ \
   popup/ \
+  options/ \
   lib/ \
   rules/ \
   surrogates/ \

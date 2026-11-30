@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Potatofy settings</title>
+  <link rel="stylesheet" href="../popup/popup.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body class="page">
+  <main class="page-main">
+    <header class="page-head">
+      <img class="popup-logo" src="../icons/icon48.png" alt="" width="40" height="40">
+      <div>
+        <h1>Potato<em>fy</em> settings</h1>
+        <p class="page-sub">Changes save as you make them.</p>
+      </div>
+    </header>
+
+    <section class="page-section" aria-labelledby="preset-h">
+      <h2 id="preset-h">Preset</h2>
+      <div id="preset-control"></div>
+      <p id="preset-desc" class="section-desc"></p>
+    </section>
+
+    <section class="page-section" aria-labelledby="features-h">
+      <h2 id="features-h">Features</h2>
+      <p class="section-desc">These apply everywhere unless a site has its own setting below.</p>
+      <div id="feature-groups"></div>
+    </section>
+
+    <section class="page-section" aria-labelledby="sites-h">
+      <h2 id="sites-h">Sites</h2>
+      <p class="section-desc">Pause Potatofy on a site, or change single features for it. A setting for a domain also covers its subdomains.</p>
+      <form id="site-add" class="site-add">
+        <label for="site-add-input" class="visually-hidden">Site address</label>
+        <input id="site-add-input" type="text" placeholder="example.com" autocomplete="off" spellcheck="false">
+        <button type="submit" class="btn-pill btn-ghost">Add site</button>
+      </form>
+      <label for="site-filter" class="visually-hidden">Filter sites</label>
+      <input id="site-filter" class="site-filter" type="search" placeholder="Filter sites">
+      <ul id="site-list" class="site-list"></ul>
+      <p id="site-empty" class="section-desc empty">No site settings yet. Add a site above, or use the popup while you're on it.</p>
+    </section>
+
+    <section class="page-section" aria-labelledby="sync-h">
+      <h2 id="sync-h">Sync</h2>
+      <div id="sync-controls" class="popup-toggles"></div>
+    </section>
+
+    <section class="page-section" aria-labelledby="backup-h">
+      <h2 id="backup-h">Back up and restore</h2>
+      <p class="section-desc">Save your settings and site list to a file, or load them from one.</p>
+      <div class="button-row">
+        <button id="export-btn" type="button" class="btn-pill btn-ghost">Save settings to file</button>
+        <label class="btn-pill btn-ghost file-btn">
+          Load settings from file
+          <input id="import-input" type="file" accept="application/json,.json">
+        </label>
+      </div>
+    </section>
+
+    <section class="page-section" aria-labelledby="about-h">
+      <h2 id="about-h">About</h2>
+      <p class="section-desc">Potatofy <span id="version"></span>. Nothing you do is sent anywhere. Read the <a href="https://aryankingsir.github.io/Potatofy-extension/privacy.html" target="_blank" rel="noopener noreferrer">privacy policy</a> or the <a href="https://github.com/AryanKingSir/Potatofy-extension" target="_blank" rel="noopener noreferrer">source code</a>.</p>
+    </section>
+
+    <section id="diag-section" class="page-section" aria-labelledby="diag-h">
+      <h2 id="diag-h">Diagnostics</h2>
+      <p class="section-desc">Developer builds only. Runs the built-in self-tests against this browser.</p>
+      <button id="run-tests-btn" class="btn-pill btn-mini" type="button">Run diagnostics</button>
+      <div id="test-results" class="test-results hidden"></div>
+    </section>
+  </main>
+  <script type="module" src="../popup/tests.js"></script>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

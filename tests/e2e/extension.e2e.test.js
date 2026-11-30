@@ -112,13 +112,30 @@ test('3rd-party script block: off globally, forced on for one site', async () =>
   assert.ok(srv.sawSince(m, 'cdnlib.test', '/lib.js'), 'allowed elsewhere');
 });
 
-test('the built-in diagnostics suite passes in the real popup', async () => {
+const optionsUrl = () => `chrome-extension://${ext.extensionId}/options/options.html`;
+const storedSettings = async () => (await ext.worker.evaluate(() => chrome.storage.local.get('settings'))).settings;
+
+// Opens the popup page, then makes `pageUrl`'s tab the active one. The popup
+// keeps running in its background tab and follows the switch (onActivated),
+// so it shows that site — as the real action popup would.
+async function popupFor(host, path = '/blank.html') {
+  const site = await ext.context.newPage();
+  await site.goto(srv.url(host, path));
+  const popup = await ext.context.newPage();
+  await popup.goto(ext.popupUrl);
+  await popup.evaluate(() => chrome.storage.local.set({ privacyAccepted: true }));
+  await popup.reload();
+  await popup.evaluate(async (url) => {
+    const [t] = await chrome.tabs.query({ url: url + '*' });
+    await chrome.tabs.update(t.id, { active: true });
+  }, srv.url(host, '/'));
+  await popup.waitForFunction((h) => document.getElementById('current-hostname').textContent === h, host);
+  return { site, popup, close: async () => { await popup.close(); await site.close(); } };
+}
+
+test('the built-in diagnostics suite passes (options page, dev build)', async () => {
   const page = await ext.context.newPage();
-  await page.goto(ext.popupUrl);
-  if (await page.locator('#privacy-modal').isVisible()) {
-    await page.locator('#privacy-accept-check').check();
-    await page.locator('#privacy-accept-btn').click();
-  }
+  await page.goto(optionsUrl());
   const report = await page.evaluate(() => window.__potatofyTests.run());
   const failures = report.results.filter(x => !x.ok).map(x => `${x.suite} › ${x.name}: ${x.error}`);
   assert.deepEqual(failures, []);
@@ -126,22 +143,68 @@ test('the built-in diagnostics suite passes in the real popup', async () => {
   await page.close();
 });
 
-test('popup: accepting privacy and toggling a feature persists it', async () => {
+test('options: toggling a feature persists it', async () => {
   const page = await ext.context.newPage();
-  await page.goto(ext.popupUrl);
-  if (await page.locator('#privacy-modal').isVisible()) {
-    await page.locator('#privacy-accept-check').check();
-    await page.locator('#privacy-accept-btn').click();
-  }
-  const toggle = page.locator('#toggle-animation');
-  const before = await toggle.isChecked();
-  // The checkbox is visually replaced by a styled switch; click its label.
-  await page.locator('label:has(#toggle-animation)').click();
-  assert.ok(await waitFor(async () => {
-    const { settings } = await ext.worker.evaluate(() => chrome.storage.local.get('settings'));
-    return settings.animationKillEnabled === !before;
-  }), 'setting persisted');
+  await page.goto(optionsUrl());
+  const before = (await storedSettings()).animationKillEnabled;
+  await page.locator('label.sw-wrap:has(#feature-animationKillEnabled)').click();
+  assert.ok(await waitFor(async () => (await storedSettings()).animationKillEnabled === !before), 'setting persisted');
+  await page.locator('label.sw-wrap:has(#feature-animationKillEnabled)').click();
+  assert.ok(await waitFor(async () => (await storedSettings()).animationKillEnabled === before), 'toggled back');
   await page.close();
+});
+
+test('options: adding a site and switching one feature off for it saves a site rule', async () => {
+  const page = await ext.context.newPage();
+  await page.goto(optionsUrl());
+  await page.fill('#site-add-input', 'https://www.Video.test/watch?v=1');
+  await page.click('#site-add button');
+  await page.locator('.site-rule-row', { hasText: 'Pause videos in hidden tabs' }).locator('label[data-value=off]').click();
+  assert.ok(await waitFor(async () => {
+    const r = (await storedSettings()).siteRules['video.test'];
+    return r && r.overrides && r.overrides.videoPauseEnabled === false;
+  }), 'site rule stored');
+  await page.close();
+});
+
+test('options: settings round-trip through a backup file', async () => {
+  const page = await ext.context.newPage();
+  await page.goto(optionsUrl());
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-btn')]);
+  const file = await download.path();
+  const { readFile } = await import('node:fs/promises');
+  const exported = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(exported.settings.schemaVersion, 2);
+  // Change something, then restore from the file.
+  await updateSettings({ prefetchStripEnabled: !exported.settings.prefetchStripEnabled });
+  await page.setInputFiles('#import-input', file);
+  assert.ok(await waitFor(async () => (await storedSettings()).prefetchStripEnabled === exported.settings.prefetchStripEnabled));
+  await page.close();
+});
+
+test('popup: shows the site, its page counts, and pauses it', async () => {
+  const { popup, close } = await popupFor('news2.test', '/tracker.html');
+  assert.equal(await popup.textContent('#site-status'), 'Active');
+  assert.ok(await waitFor(async () => /request.* blocked/.test(await popup.textContent('#page-counts'))), 'page counts shown');
+  await popup.locator('#pause-btn').dispatchEvent('click'); // background tab: see the preset test
+  assert.ok(await waitFor(async () => (await storedSettings()).siteRules['news2.test']?.paused === true), 'paused');
+  assert.ok(await waitFor(async () => (await popup.textContent('#site-status')) === 'Paused'));
+  await popup.locator('#pause-btn').dispatchEvent('click'); // background tab: see the preset test
+  assert.ok(await waitFor(async () => !(await storedSettings()).siteRules['news2.test']), 'resumed');
+  await close();
+});
+
+test('popup: choosing a preset applies it', async () => {
+  const { popup, close } = await popupFor('preset.test');
+  // The popup sits in a background tab (see popupFor), where Playwright's
+  // click stability check never completes (no animation frames), so select the
+  // radio directly.
+  await popup.locator('#preset-control input[value=light]').check({ force: true });
+  assert.ok(await waitFor(async () => (await storedSettings()).idleThresholdMinutes === 15), 'Light applied');
+  assert.equal(await popup.textContent('#preset-name'), 'Light preset');
+  await popup.locator('#preset-control input[value=balanced]').check({ force: true });
+  assert.ok(await waitFor(async () => (await storedSettings()).idleThresholdMinutes === 5), 'Balanced applied');
+  await close();
 });
 
 test('a background (hidden) tab has its interval paused', async (t) => {
