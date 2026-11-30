@@ -244,9 +244,15 @@ test('a background (hidden) tab has its interval paused', async (t) => {
   const page = await ext.context.newPage();
   await page.goto(srv.url('bg.test', '/timer.html'));
   await page.waitForTimeout(600);
-  const other = await ext.context.newPage();
-  await other.goto(srv.url('front.test', '/blank.html'));
-  await other.bringToFront();
+  // Open the next tab through Chrome itself, in the SAME window: Playwright's
+  // newPage() makes a separate window, where no tab is ever in the background.
+  const frontUrl = srv.url('front.test', '/blank.html');
+  const otherPage = ext.context.waitForEvent('page', { predicate: p => p.url().startsWith(frontUrl) });
+  await ext.worker.evaluate(async ({ timerUrl, frontUrl }) => {
+    const [timerTab] = await chrome.tabs.query({ url: timerUrl });
+    await chrome.tabs.create({ windowId: timerTab.windowId, url: frontUrl, active: true });
+  }, { timerUrl: page.url(), frontUrl });
+  const other = await otherPage;
   const hidden = await waitFor(() => page.evaluate(() => document.visibilityState === 'hidden'), 3000);
   if (!hidden) {
     t.skip('this Chromium build keeps background tabs visible; covered by tests/unit/main-throttle.test.js');
