@@ -5,7 +5,8 @@ import { boostedTabs, boostTab, clearBoostForTab } from './boost.js';
 import { MAX_INCREMENT, MAX_COUNTER_VALUE, PRIVILEGED_MESSAGE_TYPES } from './constants.js';
 import { buildContentDetail } from './content-detail.js';
 import { discardEligibleTabs, getDeviceCapacityMB } from './discard.js';
-import { syncDynamicRulesLocked, reconcileStaticRulesets, syncContentSettings, setPotatoSite, updateSiteRule } from './dnr.js';
+import { syncDynamicRulesLocked, reconcileStaticRulesets, syncContentSettings, setPotatoSite, updateSiteRule, pollDNRMatchesIfStale } from './dnr.js';
+import { addTabStats, getTabStats, isCurrentDocument } from './tab-stats.js';
 import { getSettings, saveSettingsLocked, validateSettings } from './settings.js';
 import { getSiteKillers } from './site-killers.js';
 import { withLock, _wakeReady } from './state.js';
@@ -121,7 +122,28 @@ export function handleMessage(msg, sender, sendResponse) {
     // buffer to local storage before this increment had landed, dropping it.
     (async () => {
       try { await bufferIncrement(safe); } catch (e) {}
+      // "This page" counts: only from the tab's current document (see
+      // isCurrentDocument). After bufferIncrement, which waits for the
+      // wake-time rehydration that would otherwise overwrite this.
+      if (tabId != null && isCurrentDocument(sender)) addTabStats(tabId, safe);
       sendResponse({ ok: true });
+    })();
+    return true;
+  }
+
+  // Counts for the popup's "this page" line. `refresh: true` (popup open) also
+  // pulls fresh blocked-request matches, at most once a minute.
+  if (msg.type === 'GET_TAB_STATS') {
+    (async () => {
+      try {
+        const tabId = Number(msg.tabId);
+        if (msg.refresh) await pollDNRMatchesIfStale();
+        await _wakeReady;
+        sendResponse({ ok: true, counts: getTabStats(tabId) });
+      } catch (e) {
+        console.warn('[Potatofy] GET_TAB_STATS failed:', e);
+        sendResponse({ ok: false, counts: {} });
+      }
     })();
     return true;
   }

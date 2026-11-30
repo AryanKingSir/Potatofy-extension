@@ -12,6 +12,7 @@ import { syncDynamicRulesLocked, reconcileStaticRulesets, syncContentSettings, p
 import { handleMessage } from './sw/messages.js';
 import { getSettings, saveSettings, migrateLegacySync, validateSettings } from './sw/settings.js';
 import { resetSiteKillerCache } from './sw/site-killers.js';
+import { rehydrateTabStats, resetTabStats, removeTabStats } from './sw/tab-stats.js';
 import { withLock, _wakeReady, startWake } from './sw/state.js';
 import { statsRateByTab, calibRateByTab, gcsRateByFrame, rehydrateStatsHot, flushStatsHotToLocal, rehydrateCalibration, flushCalibration, sweepRateLimitMaps, getStats, updateBadge } from './sw/stats.js';
 import { rehydrateTabLastActive, updateTabActivity, removeTabActivity, persistTabLastActive, rehydrateDirtyTabs, setTabDirty } from './sw/tabs.js';
@@ -111,6 +112,7 @@ startWake(async () => {
   await rehydrateBoostedTabs();
   await rehydrateCalibration();
   await rehydrateDirtyTabs();
+  await rehydrateTabStats();
 });
 
 chrome.runtime.onInstalled.addListener((details) => {
@@ -171,7 +173,10 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === 'loading') {
     // New document — any unsaved-edit flag belonged to the previous page.
     // After _wakeReady so the wake-time rehydrate can't restore the stale flag.
-    _wakeReady.then(() => setTabDirty(tabId, false));
+    _wakeReady.then(() => {
+      setTabDirty(tabId, false);
+      resetTabStats(tabId); // "this page" counts start over
+    });
     // BUG-107 — only treat a load as user activity if the tab is actually
     // focused; otherwise a self-reloading background tab (meta-refresh,
     // polling dashboard) keeps resetting tabLastActive forever and is never
@@ -196,7 +201,10 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   removeTabActivity(tabId);
-  _wakeReady.then(() => setTabDirty(tabId, false));
+  _wakeReady.then(() => {
+    setTabDirty(tabId, false);
+    removeTabStats(tabId);
+  });
   // QA-11 — clearBoostForTab is async; catch so a teardown rejection doesn't
   // become an unhandled promise rejection.
   clearBoostForTab(tabId).catch(e => console.warn('[Potatofy] clearBoostForTab failed:', e));

@@ -7,6 +7,7 @@ import { isValidInitiatorDomain, isDnrInitiatorDomain } from './hosts.js';
 import { getSettings, saveSettingsLocked, validateSettings } from './settings.js';
 import { withLock, _wakeReady } from './state.js';
 import { bufferIncrement } from './stats.js';
+import { addTabStats } from './tab-stats.js';
 
 const ALL_RESOURCE_TYPES = [
   'main_frame', 'sub_frame', 'stylesheet', 'script', 'image', 'font', 'object',
@@ -355,10 +356,31 @@ export function classifyMatch(rule) {
   return 'blockedRequests';
 }
 
+// getMatchedRules is limited to 20 calls per 10 minutes. The once-a-minute
+// alarm uses 10; the popup may add one refresh a minute on top (below).
+const POPUP_POLL_MIN_INTERVAL_MS = 60 * 1000;
+
+// Serialized: two overlapping polls would read the same cursor and count the
+// same matches twice.
 export async function pollDNRMatches() {
+  return withLock('dnr-poll', pollDNRMatchesLocked);
+}
+
+// Polls only if no poll ran in the last minute (persisted, so a worker
+// restart doesn't reset the budget). Used when the popup opens.
+export async function pollDNRMatchesIfStale() {
+  return withLock('dnr-poll', async () => {
+    const { dnrPollAt } = await chrome.storage.session.get('dnrPollAt');
+    if (Date.now() - (Number(dnrPollAt) || 0) < POPUP_POLL_MIN_INTERVAL_MS) return;
+    await pollDNRMatchesLocked();
+  });
+}
+
+async function pollDNRMatchesLocked() {
   await _wakeReady;
   if (!chrome.declarativeNetRequest || !chrome.declarativeNetRequest.getMatchedRules) return;
   let queryStartTs = Date.now();
+  try { await chrome.storage.session.set({ dnrPollAt: queryStartTs }); } catch (e) {}
   try {
     const session = await chrome.storage.session.get('dnrLastPollTs');
     const lastTs = Number(session.dnrLastPollTs) || (Date.now() - DNR_POLL_WINDOW_MS);
@@ -374,6 +396,7 @@ export async function pollDNRMatches() {
       return;
     }
     const patch = Object.create(null);
+    const perTab = new Map(); // tabId -> [{ key, at }]
     let newestTs = lastTs;
     for (const m of matches) {
       // Advance newestTs for EVERY match, including unclassified ones (e.g.
@@ -385,9 +408,18 @@ export async function pollDNRMatches() {
       const key = classifyMatch(m.rule);
       if (!key) continue;
       patch[key] = (patch[key] || 0) + 1;
+      if (Number.isInteger(m.tabId) && m.tabId >= 0) {
+        if (!perTab.has(m.tabId)) perTab.set(m.tabId, []);
+        perTab.get(m.tabId).push({ key, at: m.timeStamp });
+      }
     }
     if (Object.keys(patch).length > 0) {
       await bufferIncrement(patch);
+    }
+    // Per-match timestamps let addTabStats drop matches from a page the tab
+    // has since navigated away from.
+    for (const [tabId, list] of perTab) {
+      for (const { key, at } of list) addTabStats(tabId, { [key]: 1 }, at);
     }
     // Advance past the newest seen, plus 1ms to avoid re-counting the same.
     await chrome.storage.session.set({ dnrLastPollTs: newestTs + 1 });

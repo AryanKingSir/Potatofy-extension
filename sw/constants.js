@@ -39,7 +39,7 @@ export const PRIVILEGED_MESSAGE_TYPES = new Set([
   // ISOLATED world; MAIN-world page scripts can't reach chrome.runtime) this is
   // defense-in-depth rather than an actively-reachable surface, but it stays so the
   // guarantee holds even if a content-script bug or refactor ever forwards these.
-  'GET_SETTINGS', 'GET_STATS', 'GET_BOOST_STATUS', 'GET_SITE_KILLERS'
+  'GET_SETTINGS', 'GET_STATS', 'GET_BOOST_STATUS', 'GET_SITE_KILLERS', 'GET_TAB_STATS'
 ]);
 
 export const MAX_PAUSED_SITES = 199; // one DNR allow rule each: base + 199 = 10199, last id inside [10000, 10200)
