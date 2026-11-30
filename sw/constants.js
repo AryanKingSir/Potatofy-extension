@@ -67,10 +67,29 @@ export const FONT_ALLOW_RULE_MIN_ID = 110;
 // Dynamic rule ID partitioning. Each range is owned by exactly one sync
 // function, which only removes IDs from its own range — so concurrent
 // installs can't wipe each other.
-export const DYNAMIC_RULE_WHITELIST_BASE = 10000; // 10000-10199 — whitelist allow rules
-export const DYNAMIC_RULE_WHITELIST_FRAME_BASE = 10200; // 10200-10399 — whitelist allowAllRequests rules
-export const DYNAMIC_RULE_3P_SCRIPT_ID   = 20000; // single 3rd-party script block
-export const DYNAMIC_RULE_3P_IMAGE_ID    = 20001; // single 3rd-party image block (foreground potato)
+// 2.0 — site rules use domain LISTS (one rule covers every paused site), so
+// these are small fixed ids instead of one id per host. [10000, 10400) stays
+// the managed allow range so a sync also removes 1.x per-host rules.
+export const DYNAMIC_RULE_ALLOW_RANGE      = [10000, 10400];
+export const DYNAMIC_RULE_PAUSED_TOP_ID    = 10000; // allow: every request in a tab whose top site is paused
+export const DYNAMIC_RULE_PAUSED_INIT_ID   = 10001; // allow: requests a paused site's frames make anywhere
+export const DYNAMIC_RULE_PAUSED_FRAME_ID  = 10002; // allowAllRequests: paused-site frames embedded elsewhere
+export const DYNAMIC_RULE_TRACKER_EXEMPT_BASE = 10010; // 10010-10019 — allow: tracker lists off for some sites
+export const DYNAMIC_RULE_3P_SCRIPT_BASE   = 20000; // 20000-20009 — 3rd-party script blocks
+export const DYNAMIC_RULE_3P_IMAGE_BASE    = 20010; // 20010-20019 — 3rd-party image blocks (foreground potato)
+
+// DNR priority ladder (highest wins; at equal priority allow beats block). An
+// allow overrides EVERY lower-priority block whatever feature it belongs to,
+// so per-feature exemptions sit just above that feature's own blocks:
+//   100 paused-site allows        — everything off
+//    60 first-party CDN allows    — rules/first-party-cdn.json (static)
+//    50 3rd-party blocks + Boost  — per-site off/on via (excluded)TopDomains
+//    20 tracker-list exemptions   — allow; per-site / global "blocking off"
+//    11 surrogate redirects, icon-font allows — rules/*.json (static)
+//    10 tracker + font blocks     — rules/static-rules.json, font-rules.json
+export const PRIORITY = Object.freeze({
+  paused: 100, cdnAllow: 60, thirdParty: 50, trackerExempt: 20, staticHigh: 11, staticBlock: 10,
+});
 // N-2 — BOOST_RULE_BASE MUST stay divisible by 3. classifyMatch() decodes the
 // resource type from ruleId % 3 (0→image, 1→script, 2→media), and
 // nextBoostRuleIds() allocates 3-ID groups on that assumption. Changing this to

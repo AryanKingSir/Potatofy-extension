@@ -2,46 +2,19 @@
 
 import { normalizeHost } from '../lib/formatters.js';
 import { isSitePaused, pausedHosts, isEmptySiteRule } from '../lib/site-rules.js';
-import { MAX_PAUSED_SITES, MAX_SITE_RULES, STATIC_RULESET_ID, FONT_RULESET_ID, FIRST_PARTY_CDN_RULESET_ID, FONT_ALLOW_RULE_MIN_ID, DYNAMIC_RULE_WHITELIST_BASE, DYNAMIC_RULE_WHITELIST_FRAME_BASE, DYNAMIC_RULE_3P_SCRIPT_ID, DYNAMIC_RULE_3P_IMAGE_ID, BOOST_RULE_BASE, DNR_POLL_WINDOW_MS } from './constants.js';
+import { MAX_PAUSED_SITES, MAX_SITE_RULES, STATIC_RULESET_ID, FONT_RULESET_ID, FIRST_PARTY_CDN_RULESET_ID, FONT_ALLOW_RULE_MIN_ID, DYNAMIC_RULE_ALLOW_RANGE, DYNAMIC_RULE_PAUSED_TOP_ID, DYNAMIC_RULE_PAUSED_INIT_ID, DYNAMIC_RULE_PAUSED_FRAME_ID, DYNAMIC_RULE_TRACKER_EXEMPT_BASE, DYNAMIC_RULE_3P_SCRIPT_BASE, DYNAMIC_RULE_3P_IMAGE_BASE, PRIORITY, BOOST_RULE_BASE, DNR_POLL_WINDOW_MS } from './constants.js';
 import { isValidInitiatorDomain, isDnrInitiatorDomain } from './hosts.js';
 import { getSettings, saveSettingsLocked, validateSettings } from './settings.js';
 import { withLock, _wakeReady } from './state.js';
 import { bufferIncrement } from './stats.js';
 
-export function buildWhitelistRule(hostname, id) {
-  return {
-    id,
-    priority: 100,
-    action: { type: 'allow' },
-    condition: {
-      initiatorDomains: [hostname],
-      resourceTypes: [
-        'main_frame', 'sub_frame', 'stylesheet', 'script', 'image',
-        'font', 'object', 'xmlhttprequest', 'ping', 'csp_report',
-        'media', 'websocket', 'other'
-      ]
-    }
-  };
-}
+const ALL_RESOURCE_TYPES = [
+  'main_frame', 'sub_frame', 'stylesheet', 'script', 'image', 'font', 'object',
+  'xmlhttprequest', 'ping', 'csp_report', 'media', 'websocket', 'other'
+];
 
-// The initiator-scoped allow rule above only covers requests the whitelisted
-// site itself makes. Requests from inside a cross-origin iframe it embeds
-// (payment widget, video player) have the IFRAME as their initiator, so 3rd-party
-// blocking still hit them. allowAllRequests on the site's own document load
-// exempts every request in that frame tree. It only applies from the next
-// navigation, which is why the initiator rule is kept for immediate effect.
-export function buildWhitelistFrameRule(hostname, id) {
-  return {
-    id,
-    priority: 100,
-    action: { type: 'allowAllRequests' },
-    condition: {
-      requestDomains: [hostname],
-      resourceTypes: ['main_frame', 'sub_frame']
-    }
-  };
-}
-
+// Boost's tab-scoped blocks (see sw/boost.js). Same priority as the global
+// 3rd-party blocks, below the first-party CDN allows.
 export function buildThirdPartyBlockRule(id, resourceType, excludedInitiatorDomains, tabIds) {
   const condition = {
     resourceTypes: [resourceType],
@@ -55,23 +28,140 @@ export function buildThirdPartyBlockRule(id, resourceType, excludedInitiatorDoma
   }
   return {
     id,
-    priority: 50,
+    priority: PRIORITY.thirdParty,
     action: { type: 'block' },
     condition
   };
 }
 
-export function inManagedRange(id) {
-  // syncDynamicRulesLocked owns whitelist + global 3p block ranges.
-  // Boost rules (30000-30099) are NOT managed here — they're tab-scoped and
-  // cleaned by separate handlers, so a settings change must not wipe them.
-  return (id >= DYNAMIC_RULE_WHITELIST_BASE && id < DYNAMIC_RULE_WHITELIST_BASE + 200) ||
-         (id >= DYNAMIC_RULE_WHITELIST_FRAME_BASE && id < DYNAMIC_RULE_WHITELIST_FRAME_BASE + 200) ||
-         id === DYNAMIC_RULE_3P_SCRIPT_ID ||
-         id === DYNAMIC_RULE_3P_IMAGE_ID;
+// Nearest proper ancestor of `host` among `hosts` (a.b.c → b.c → c), or null.
+function nearestAncestor(host, hostSet) {
+  const labels = host.split('.');
+  for (let i = 1; i < labels.length; i++) {
+    const cand = labels.slice(i).join('.');
+    if (hostSet.has(cand)) return cand;
+  }
+  return null;
 }
 
-// ---------- DNR sync (whitelist + global 3rd-party blocks) ----------
+// Where a boolean feature resolves to true, as a list of DNR condition
+// fragments over the TOP-LEVEL site ({ topDomains?, excludedTopDomains? }).
+// `overrides` maps host → true/false for sites that override `globalOn`; as in
+// lib/site-rules.js, the most specific host decides. DNR's excluded domains
+// always beat included ones (whatever their specificity), so a site switched
+// back on inside a switched-off parent can't share a rule with that parent:
+// each nesting level gets its own fragment. Returns [] when the feature is off
+// everywhere.
+export function featureRegion(globalOn, overrides) {
+  const hosts = new Set(overrides.keys());
+  const parentValue = (h) => {
+    const p = nearestAncestor(h, hosts);
+    return p ? overrides.get(p) : globalOn;
+  };
+  // A "start" turns the feature on below a part of the tree where it was off;
+  // a "stop" turns it off below a part where it was on. The root starts when
+  // globalOn.
+  const starts = [...hosts].filter(h => overrides.get(h) && !parentValue(h));
+  const stops = [...hosts].filter(h => !overrides.get(h) && parentValue(h));
+  const startSet = new Set(starts);
+  const nearestStart = (h) => nearestAncestor(h, startSet); // null = the root
+  const level = (h) => { let n = 0; for (let a = nearestStart(h); a; a = nearestStart(a)) n++; return n; };
+
+  const fragments = [];
+  if (globalOn) {
+    const excl = stops.filter(h => nearestStart(h) === null).sort();
+    fragments.push(excl.length ? { excludedTopDomains: excl } : {});
+  }
+  const byLevel = new Map();
+  for (const h of starts) {
+    const lv = level(h);
+    if (!byLevel.has(lv)) byLevel.set(lv, []);
+    byLevel.get(lv).push(h);
+  }
+  for (const lv of [...byLevel.keys()].sort((a, b) => a - b)) {
+    const group = byLevel.get(lv).sort();
+    const groupSet = new Set(group);
+    const excl = stops.filter(h => groupSet.has(nearestStart(h))).sort();
+    fragments.push(excl.length ? { topDomains: group, excludedTopDomains: excl } : { topDomains: group });
+  }
+  return fragments;
+}
+
+// host → bool for every site rule overriding `key` (DNR-matchable hosts only).
+function overridesFor(settings, key) {
+  const map = new Map();
+  for (const [host, rule] of Object.entries(settings.siteRules || {})) {
+    const v = rule.overrides && rule.overrides[key];
+    if (typeof v === 'boolean' && isDnrInitiatorDomain(host)) map.set(host, v);
+  }
+  return map;
+}
+
+// Each feature has a 10-id block; one rule per nesting level of site rules
+// (parent off → child on → grandchild off …), so 10 is far beyond real use.
+const MAX_REGION_RULES = 10;
+
+// Every dynamic rule syncDynamicRulesLocked owns, built from the settings
+// alone (pure — unit-tested directly). See PRIORITY in constants.js.
+export function buildManagedRules(settings) {
+  const rules = [];
+  const paused = pausedHosts(settings).filter(isDnrInitiatorDomain).slice(0, MAX_PAUSED_SITES).sort();
+  if (paused.length) {
+    // topDomains covers every request in a tab showing a paused site — its
+    // cross-origin iframes included — immediately, without a reload.
+    rules.push({ id: DYNAMIC_RULE_PAUSED_TOP_ID, priority: PRIORITY.paused, action: { type: 'allow' },
+      condition: { topDomains: paused, resourceTypes: ALL_RESOURCE_TYPES } });
+    // A paused site embedded elsewhere (video player, payment frame): requests
+    // its frames make, right away …
+    rules.push({ id: DYNAMIC_RULE_PAUSED_INIT_ID, priority: PRIORITY.paused, action: { type: 'allow' },
+      condition: { initiatorDomains: paused, resourceTypes: ALL_RESOURCE_TYPES } });
+    // … and its whole frame tree from the next load.
+    rules.push({ id: DYNAMIC_RULE_PAUSED_FRAME_ID, priority: PRIORITY.paused, action: { type: 'allowAllRequests' },
+      condition: { requestDomains: paused, resourceTypes: ['main_frame', 'sub_frame'] } });
+  }
+
+  // Tracker lists (static rulesets) can't be edited per site, so "blocking
+  // off" for a site is an allow just above them, over the region where
+  // blockingEnabled resolves FALSE. (When it's off everywhere, the rulesets
+  // are simply disabled — see reconcileStaticRulesets.)
+  const blocking = overridesFor(settings, 'blockingEnabled');
+  if (staticRulesetsNeeded(settings)) {
+    const inverted = new Map([...blocking].map(([h, v]) => [h, !v]));
+    featureRegion(!settings.blockingEnabled, inverted).slice(0, MAX_REGION_RULES).forEach((frag, i) => {
+      rules.push({ id: DYNAMIC_RULE_TRACKER_EXEMPT_BASE + i, priority: PRIORITY.trackerExempt,
+        action: { type: 'allow' }, condition: { ...frag, resourceTypes: ALL_RESOURCE_TYPES } });
+    });
+  }
+
+  // QUALITY-07 — the 3rd-party blocks never list paused sites: the priority-100
+  // allows above already win there.
+  const thirdParty = [
+    ['thirdPartyScriptBlockEnabled', 'script', DYNAMIC_RULE_3P_SCRIPT_BASE],
+    ['foregroundPotatoEnabled', 'image', DYNAMIC_RULE_3P_IMAGE_BASE],
+  ];
+  for (const [key, type, base] of thirdParty) {
+    featureRegion(!!settings[key], overridesFor(settings, key)).slice(0, MAX_REGION_RULES).forEach((frag, i) => {
+      rules.push({ id: base + i, priority: PRIORITY.thirdParty, action: { type: 'block' },
+        condition: { ...frag, resourceTypes: [type], domainType: 'thirdParty' } });
+    });
+  }
+  return rules;
+}
+
+// The tracker/font rulesets are needed wherever blocking resolves on.
+export function staticRulesetsNeeded(settings) {
+  return !!settings.blockingEnabled || [...overridesFor(settings, 'blockingEnabled').values()].some(Boolean);
+}
+
+export function inManagedRange(id) {
+  // syncDynamicRulesLocked owns the site-rule allows and the global 3rd-party
+  // blocks. Boost rules (30000-30099) are NOT managed here — they're tab-scoped
+  // and cleaned by separate handlers, so a settings change must not wipe them.
+  return (id >= DYNAMIC_RULE_ALLOW_RANGE[0] && id < DYNAMIC_RULE_ALLOW_RANGE[1]) ||
+         (id >= DYNAMIC_RULE_3P_SCRIPT_BASE && id < DYNAMIC_RULE_3P_IMAGE_BASE + 10);
+}
+
+// ---------- DNR sync (site rules + global 3rd-party blocks) ----------
 
 // PRECONDITION: caller must hold withLock('dnr'). Both call sites (bootstrap,
 // UPDATE_SETTINGS) run reconcileStaticRulesets + this + syncPotatoSites under
@@ -89,29 +179,7 @@ export async function syncDynamicRulesLocked(settings) {
     // must survive a settings update.
     const removeRuleIds = Array.from(new Set(existing.filter(r => inManagedRange(r.id)).map(r => r.id)));
 
-    // Hard cap at MAX_PAUSED_SITES so we never emit IDs outside [10000, 10200) /
-    // [10200, 10400) (the initiator-allow and allowAllRequests ranges).
-    // Anything past the cap would orphan rules — inManagedRange wouldn't pick
-    // them up on the next sync and they'd accumulate until the 5000-rule
-    // dynamic budget is exhausted.
-    // QA-14 — emit DNR allow-rules only for DNR-matchable hosts (skips bare IPs).
-    const valid = pausedHosts(settings)
-      .filter(isDnrInitiatorDomain)
-      .slice(0, MAX_PAUSED_SITES);
-    const addRules = valid.map((h, i) => buildWhitelistRule(h, DYNAMIC_RULE_WHITELIST_BASE + i));
-    valid.forEach((h, i) => addRules.push(buildWhitelistFrameRule(h, DYNAMIC_RULE_WHITELIST_FRAME_BASE + i)));
-
-    // QUALITY-07 — do NOT pass excludedInitiatorDomains. The priority-100 whitelist
-    // allow-rules above already override these priority-50 block rules for
-    // whitelisted hosts, so the exclusion list was redundant — and dropping it
-    // sidesteps Chrome's per-condition domain-count limit when the whitelist is large
-    // (the old code silently lost 3rd-party blocking once the whitelist exceeded it).
-    if (settings.thirdPartyScriptBlockEnabled) {
-      addRules.push(buildThirdPartyBlockRule(DYNAMIC_RULE_3P_SCRIPT_ID, 'script', null));
-    }
-    if (settings.foregroundPotatoEnabled) {
-      addRules.push(buildThirdPartyBlockRule(DYNAMIC_RULE_3P_IMAGE_ID, 'image', null));
-    }
+    const addRules = buildManagedRules(settings);
 
     try {
       await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
@@ -155,8 +223,11 @@ export async function syncDynamicRulesLocked(settings) {
 export async function reconcileStaticRulesets(settings) {
   const enableIds = [];
   const disableIds = [];
-  (settings.blockingEnabled ? enableIds : disableIds).push(STATIC_RULESET_ID);
-  (settings.blockingEnabled ? enableIds : disableIds).push(FONT_RULESET_ID);
+  // On when blocking applies anywhere — globally, or on a site that forces it
+  // on (the tracker-exemption allows then cover everywhere else).
+  const on = staticRulesetsNeeded(settings);
+  (on ? enableIds : disableIds).push(STATIC_RULESET_ID);
+  (on ? enableIds : disableIds).push(FONT_RULESET_ID);
   try {
     await chrome.declarativeNetRequest.updateEnabledRulesets({
       enableRulesetIds: enableIds,
@@ -267,8 +338,8 @@ export async function setPotatoSite(host, opts) {
 
 export function classifyMatch(rule) {
   if (!rule) return null;
-  if (rule.ruleId === DYNAMIC_RULE_3P_SCRIPT_ID) return 'thirdPartyScriptsBlocked';
-  if (rule.ruleId === DYNAMIC_RULE_3P_IMAGE_ID)  return 'thirdPartyImagesBlocked';
+  if (rule.ruleId >= DYNAMIC_RULE_3P_SCRIPT_BASE && rule.ruleId < DYNAMIC_RULE_3P_IMAGE_BASE) return 'thirdPartyScriptsBlocked';
+  if (rule.ruleId >= DYNAMIC_RULE_3P_IMAGE_BASE && rule.ruleId < DYNAMIC_RULE_3P_IMAGE_BASE + 10) return 'thirdPartyImagesBlocked';
   if (rule.ruleId >= BOOST_RULE_BASE && rule.ruleId < BOOST_RULE_BASE + 100) {
     const offset = rule.ruleId % 3;
     if (offset === 1) return 'thirdPartyScriptsBlocked';
@@ -276,7 +347,7 @@ export function classifyMatch(rule) {
                                                  // generic tracker/ad counter
     return 'thirdPartyImagesBlocked';           // offset === 0
   }
-  if (rule.ruleId >= DYNAMIC_RULE_WHITELIST_BASE && rule.ruleId < DYNAMIC_RULE_3P_SCRIPT_ID) return null;
+  if (rule.ruleId >= DYNAMIC_RULE_ALLOW_RANGE[0] && rule.ruleId < DYNAMIC_RULE_ALLOW_RANGE[1]) return null;
   if (rule.rulesetId === FIRST_PARTY_CDN_RULESET_ID) return null;
   if (rule.rulesetId === FONT_RULESET_ID) {
     return rule.ruleId >= FONT_ALLOW_RULE_MIN_ID ? null : 'blockedFonts';

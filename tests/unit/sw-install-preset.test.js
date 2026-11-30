@@ -22,7 +22,7 @@ test('install applies the preset suggested by device RAM', async () => {
 test('the preset\'s 3rd-party blocks are live DNR rules', async () => {
   const ids = sw.control.dynamicRules().map(r => r.id);
   assert.ok(ids.includes(20000));
-  assert.ok(ids.includes(20001));
+  assert.ok(ids.includes(20010));
 });
 
 test('a later update does not re-apply the preset over user changes', async () => {

@@ -51,9 +51,10 @@ test('every other setting is kept as the user had it (no preset applied on updat
 });
 
 test('paused sites get DNR allow rules, JS/image blocks get contentSettings', async () => {
-  const allow = sw.control.dynamicRules().filter(r => r.id >= 10000 && r.id < 10200)
-    .map(r => r.condition.initiatorDomains[0]).sort();
-  assert.deepEqual(allow, ['bank.test', 'mail.test']);
+  const paused = sw.control.dynamicRules().find(r => r.id === 10000);
+  assert.deepEqual(paused.condition.topDomains, ['bank.test', 'mail.test']);
+  // 1.x per-host ids (10003+, 10200+) are gone.
+  assert.ok(sw.control.dynamicRules().every(r => r.id <= 10002 || r.id >= 10010));
   assert.equal(sw.chrome.contentSettings.javascript._rules.get('*://heavy.test/*'), 'block');
   // bank.test is paused, so its leftover image block is not applied.
   assert.equal(sw.chrome.contentSettings.images._rules.size, 0);

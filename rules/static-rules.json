@@ -1,7 +1,7 @@
 [
   {
     "id": 1,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -51,7 +51,7 @@
   },
   {
     "id": 2,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -103,7 +103,7 @@
   },
   {
     "id": 3,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -137,7 +137,7 @@
   },
   {
     "id": 4,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -166,7 +166,7 @@
   },
   {
     "id": 5,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -191,7 +191,7 @@
   },
   {
     "id": 6,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -225,7 +225,7 @@
   },
   {
     "id": 7,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -250,7 +250,7 @@
   },
   {
     "id": 8,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||connect.facebook.net/*/fbevents.js",
@@ -260,7 +260,7 @@
   },
   {
     "id": 9,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "urlFilter": "||connect.facebook.net/signals/",
@@ -270,7 +270,7 @@
   },
   {
     "id": 10,
-    "priority": 2,
+    "priority": 11,
     "action": {
       "type": "redirect",
       "redirect": { "extensionPath": "/surrogates/google-tag.js" }
@@ -283,7 +283,7 @@
   },
   {
     "id": 11,
-    "priority": 2,
+    "priority": 11,
     "action": {
       "type": "redirect",
       "redirect": { "extensionPath": "/surrogates/google-tag.js" }
@@ -296,7 +296,7 @@
   },
   {
     "id": 12,
-    "priority": 2,
+    "priority": 11,
     "action": {
       "type": "redirect",
       "redirect": { "extensionPath": "/surrogates/analytics.js" }

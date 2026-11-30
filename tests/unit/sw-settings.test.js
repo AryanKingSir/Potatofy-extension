@@ -40,23 +40,22 @@ test('a 1.x whitelist sent to UPDATE_SETTINGS becomes normalized paused site rul
   assert.deepEqual(s.siteRules, {
     'example.com': { paused: true }, 'sub.foo.org': { paused: true }, '192.168.1.5': { paused: true },
   });
-  const rules = sw.control.dynamicRules();
-  const allow = rules.filter(r => r.id >= 10000 && r.id < 10200).map(r => r.condition.initiatorDomains[0]);
-  const frame = rules.filter(r => r.id >= 10200 && r.id < 10400).map(r => r.condition.requestDomains[0]);
-  // Bare IPs are kept for bookkeeping but not emitted as DNR initiator rules.
-  assert.deepEqual(allow, ['example.com', 'sub.foo.org']);
-  assert.deepEqual(frame, ['example.com', 'sub.foo.org']);
+  const rules = Object.fromEntries(sw.control.dynamicRules().map(r => [r.id, r]));
+  // Bare IPs are kept for bookkeeping but not emitted as DNR rules.
+  assert.deepEqual(rules[10000].condition.topDomains, ['example.com', 'sub.foo.org']);
+  assert.deepEqual(rules[10001].condition.initiatorDomains, ['example.com', 'sub.foo.org']);
+  assert.deepEqual(rules[10002].condition.requestDomains, ['example.com', 'sub.foo.org']);
 });
 
 test('3rd-party block rules follow their toggles', async () => {
   await update({ ...DEFAULT_SETTINGS, thirdPartyScriptBlockEnabled: true, foregroundPotatoEnabled: false });
   let ids = sw.control.dynamicRules().map(r => r.id);
   assert.ok(ids.includes(20000));
-  assert.ok(!ids.includes(20001));
+  assert.ok(!ids.includes(20010));
   await update({ ...DEFAULT_SETTINGS, thirdPartyScriptBlockEnabled: false, foregroundPotatoEnabled: true });
   ids = sw.control.dynamicRules().map(r => r.id);
   assert.ok(!ids.includes(20000));
-  assert.ok(ids.includes(20001));
+  assert.ok(ids.includes(20010));
 });
 
 test('blockingEnabled toggles the static rulesets', async () => {

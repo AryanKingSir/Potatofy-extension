@@ -53,7 +53,7 @@ test('an override can force a globally-off feature on for one site', async () =>
 
 test('pausing a site adds DNR allow rules; unpausing removes them', async () => {
   await setRule('pause.test', { paused: true });
-  const has = () => sw.control.dynamicRules().some(r => r.condition.initiatorDomains?.[0] === 'pause.test');
+  const has = () => sw.control.dynamicRules().some(r => r.condition.topDomains?.includes('pause.test'));
   assert.equal(has(), true);
   await setRule('pause.test', null);
   assert.equal(has(), false);

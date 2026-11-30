@@ -1,7 +1,7 @@
 [
   {
     "id": 100,
-    "priority": 1,
+    "priority": 10,
     "action": { "type": "block" },
     "condition": {
       "requestDomains": [
@@ -21,7 +21,7 @@
   },
   {
     "id": 110,
-    "priority": 2,
+    "priority": 11,
     "action": { "type": "allow" },
     "condition": {
       "urlFilter": "||fonts.googleapis.com/icon",
@@ -30,7 +30,7 @@
   },
   {
     "id": 111,
-    "priority": 2,
+    "priority": 11,
     "action": { "type": "allow" },
     "condition": {
       "urlFilter": "||fonts.googleapis.com/css*family=Material",
@@ -39,7 +39,7 @@
   },
   {
     "id": 112,
-    "priority": 2,
+    "priority": 11,
     "action": { "type": "allow" },
     "condition": {
       "urlFilter": "||fonts.gstatic.com/s/material",
@@ -48,7 +48,7 @@
   },
   {
     "id": 113,
-    "priority": 2,
+    "priority": 11,
     "action": { "type": "allow" },
     "condition": {
       "urlFilter": "||fonts.gstatic.com/s/googlematerialicons",
@@ -57,7 +57,7 @@
   },
   {
     "id": 114,
-    "priority": 2,
+    "priority": 11,
     "action": { "type": "allow" },
     "condition": {
       "urlFilter": "||fonts.gstatic.com/s/googlesymbols",

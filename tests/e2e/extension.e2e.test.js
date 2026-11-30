@@ -57,6 +57,61 @@ test('pausing a site through SET_SITE_RULE lets its trackers through', async () 
   await page.close();
 });
 
+async function updateSettings(patch) {
+  const { settings } = await sendFromExtensionPage(ext, { type: 'GET_SETTINGS' });
+  const r = await sendFromExtensionPage(ext, { type: 'UPDATE_SETTINGS', settings: { ...settings, siteRules: undefined, ...patch } });
+  assert.equal(r.ok, true);
+  assert.notEqual(r.rulesOk, false, 'Chrome rejected a generated DNR rule');
+}
+
+async function load(host, path) {
+  const page = await ext.context.newPage();
+  await page.goto(srv.url(host, path));
+  await page.waitForLoadState('load');
+  await page.waitForTimeout(300);
+  await page.close();
+}
+
+test('tracker lists off for one site: trackers inside its cross-origin iframes load, elsewhere they stay blocked', async () => {
+  const r = await sendFromExtensionPage(ext, { type: 'SET_SITE_RULE', host: 'framer.test', rule: { overrides: { blockingEnabled: false } } });
+  assert.equal(r.ok, true);
+  let m = srv.mark();
+  await load('framer.test', '/frame-host.html');
+  assert.ok(srv.sawSince(m, 'widget.test', '/tracker.html'), 'iframe loaded');
+  assert.ok(srv.sawSince(m, 'doubleclick.net', '/ad.js'), 'tracker allowed under framer.test');
+  m = srv.mark();
+  await load('other.test', '/frame-host.html');
+  assert.ok(srv.sawSince(m, 'widget.test', '/tracker.html'), 'iframe loaded');
+  assert.equal(srv.sawSince(m, 'doubleclick.net', '/ad.js'), false, 'tracker still blocked elsewhere');
+});
+
+test('3rd-party script block: on globally, off for one site', async () => {
+  await updateSettings({ thirdPartyScriptBlockEnabled: true });
+  try {
+    const r = await sendFromExtensionPage(ext, { type: 'SET_SITE_RULE', host: 'pay.test', rule: { overrides: { thirdPartyScriptBlockEnabled: false } } });
+    assert.equal(r.ok, true);
+    let m = srv.mark();
+    await load('shop2.test', '/third-party.html');
+    assert.equal(srv.sawSince(m, 'cdnlib.test'), false, 'blocked on a normal site');
+    m = srv.mark();
+    await load('pay.test', '/third-party.html');
+    assert.ok(srv.sawSince(m, 'cdnlib.test', '/lib.js'), 'allowed on the overridden site');
+  } finally {
+    await updateSettings({ thirdPartyScriptBlockEnabled: false });
+  }
+});
+
+test('3rd-party script block: off globally, forced on for one site', async () => {
+  const r = await sendFromExtensionPage(ext, { type: 'SET_SITE_RULE', host: 'strict.test', rule: { overrides: { thirdPartyScriptBlockEnabled: true } } });
+  assert.equal(r.ok, true);
+  let m = srv.mark();
+  await load('strict.test', '/third-party.html');
+  assert.equal(srv.sawSince(m, 'cdnlib.test'), false, 'blocked on the forced-on site');
+  m = srv.mark();
+  await load('relaxed.test', '/third-party.html');
+  assert.ok(srv.sawSince(m, 'cdnlib.test', '/lib.js'), 'allowed elsewhere');
+});
+
 test('the built-in diagnostics suite passes in the real popup', async () => {
   const page = await ext.context.newPage();
   await page.goto(ext.popupUrl);

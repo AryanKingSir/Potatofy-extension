@@ -56,7 +56,7 @@ test('DNR poll classifies matches into the right counters', async () => {
     { rule: { ruleId: 5, rulesetId: 'first-party-cdn-rules' }, timeStamp: now, tabId: 1 },  // allow
     { rule: { ruleId: 10000, rulesetId: '_dynamic' }, timeStamp: now, tabId: 1 },           // whitelist allow
     { rule: { ruleId: 20000, rulesetId: '_dynamic' }, timeStamp: now, tabId: 1 },
-    { rule: { ruleId: 20001, rulesetId: '_dynamic' }, timeStamp: now, tabId: 1 },
+    { rule: { ruleId: 20010, rulesetId: '_dynamic' }, timeStamp: now, tabId: 1 },
     { rule: { ruleId: 30002, rulesetId: '_session' }, timeStamp: now, tabId: 1 },           // boost media
   ]);
   sw.control.fireAlarm('potatofy-dnr-poll');

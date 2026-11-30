@@ -18,6 +18,13 @@ const PAGES = {
   '/timer.html': () => `<!doctype html><title>timer</title>
     <script>window.ticks = 0; setInterval(() => { window.ticks++; }, 200);</script>`,
   '/blank.html': () => '<!doctype html><title>blank</title>',
+  // A tracker loaded from inside a cross-origin iframe: its initiator is the
+  // iframe, so only topDomains rules see which site the user is on.
+  '/frame-host.html': (port) => `<!doctype html><title>frame host</title>
+    <iframe src="http://widget.test:${port}/tracker.html"></iframe>`,
+  // A 3rd-party script that is NOT on any tracker list.
+  '/third-party.html': (port) => `<!doctype html><title>3p</title>
+    <script src="http://cdnlib.test:${port}/lib.js"></script>`,
 };
 
 export async function startFixtureServer() {
@@ -43,6 +50,9 @@ export async function startFixtureServer() {
     hits,
     url: (host, p) => `http://${host}:${server.address().port}${p}`,
     sawRequest: (host, p) => hits.some(h => h.host === host && h.path === p),
+    // Requests after a mark (so one test's hits don't satisfy another's check).
+    mark: () => hits.length,
+    sawSince: (mark, host, p) => hits.slice(mark).some(h => h.host === host && (!p || h.path === p)),
     close: () => new Promise(r => server.close(r)),
   };
 }
