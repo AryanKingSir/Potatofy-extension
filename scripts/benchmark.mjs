@@ -102,14 +102,16 @@ function processTree(userDataDir) {
 function memoryBytes(pids) {
   const out = new Map();
   if (process.platform === 'darwin') {
-    // One footprint call for every pid; each process has a header line
-    // "<name> [<pid>]: 64-bit    Footprint: <n> B".
-    const args = ['-f', 'bytes'];
-    for (const pid of pids) args.push('--pid', String(pid));
-    let text = '';
-    try { text = execFileSync('footprint', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }); }
-    catch (e) { text = e.stdout || ''; } // exits non-zero if a process vanished
-    for (const m of text.matchAll(/\[(\d+)\]:[^\n]*?Footprint:\s*([\d,]+)\s*B/g)) out.set(Number(m[1]), Number(m[2].replace(/,/g, '')));
+    // One call per process: footprint fails the whole call if any listed
+    // process has exited, and short-lived helpers come and go. The header line
+    // is "<name> [<pid>]: 64-bit    Footprint: <n> B".
+    for (const pid of pids) {
+      let text = '';
+      try { text = execFileSync('footprint', ['-f', 'bytes', '--pid', String(pid)], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }); }
+      catch (e) { text = e.stdout || ''; }
+      const m = text.match(/\[(\d+)\]:[^\n]*?Footprint:\s*([\d,]+)\s*B/);
+      if (m) out.set(Number(m[1]), Number(m[2].replace(/,/g, '')));
+    }
   } else if (process.platform === 'linux') {
     for (const pid of pids) {
       try {
@@ -122,7 +124,11 @@ function memoryBytes(pids) {
   // Fallback (and for pids footprint/smaps missed): RSS.
   const missing = pids.filter(p => !out.has(p));
   if (missing.length) {
-    const t = execFileSync('ps', ['-o', 'pid=,rss=', '-p', missing.join(',')], { encoding: 'utf8' });
+    // Short-lived helpers can exit between listing and measuring; ps then
+    // exits non-zero but still prints the rest.
+    let t = '';
+    try { t = execFileSync('ps', ['-o', 'pid=,rss=', '-p', missing.join(',')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); }
+    catch (e) { t = e.stdout || ''; }
     for (const line of t.trim().split('\n')) {
       const [pid, rss] = line.trim().split(/\s+/).map(Number);
       if (pid) out.set(pid, rss * 1024);
@@ -229,8 +235,9 @@ function summarize(results, opts, sites) {
     const a = med(without, f);
     const b = med(withExt, f);
     const d = b - a;
-    const pct = a ? Math.round((d / a) * 100) : 0;
-    return `| ${label} | ${fmt(a)} | ${fmt(b)} | ${d <= 0 ? '−' : '+'}${fmt(Math.abs(d))} (${pct > 0 ? '+' : ''}${pct}%) |`;
+    const sign = d <= 0 ? '−' : '+';
+    const pct = a ? ` (${sign}${Math.abs(Math.round((d / a) * 100))}%)` : ''; // no baseline, no percentage
+    return `| ${label} | ${fmt(a)} | ${fmt(b)} | ${sign}${fmt(Math.abs(d))}${pct} |`;
   };
   const lines = [
     `# Potatofy benchmark — ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`,
