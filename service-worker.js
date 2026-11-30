@@ -1884,6 +1884,18 @@ chrome.runtime.onSuspend.addListener(() => {
 
 // ========== Message Handler ==========
 
+// True for this extension's own pages: the action popup (no sender.tab) and
+// extension pages opened in a tab (options, onboarding), whose sender.tab is
+// set. The frame's own URL decides — content scripts report the web page's
+// URL, so they never pass, even inside a tab showing an extension page.
+const EXTENSION_ORIGIN = chrome.runtime.getURL('');
+function isExtensionPageSender(sender) {
+  if (!sender) return false;
+  if (sender.id && sender.id !== chrome.runtime.id) return false;
+  if (sender.tab == null) return true;
+  return typeof sender.url === 'string' && sender.url.startsWith(EXTENSION_ORIGIN);
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || !msg.type) return;
 
@@ -1892,7 +1904,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // bug or message-passing refactor could expose privileged operations.
   // Extension pages (popup) have sender.tab === undefined; content scripts
   // always have sender.tab set.
-  if (PRIVILEGED_MESSAGE_TYPES.has(msg.type) && sender && sender.tab != null) {
+  if (PRIVILEGED_MESSAGE_TYPES.has(msg.type) && !isExtensionPageSender(sender)) {
     // Intentional: no sendResponse. Chrome closes the port and the caller
     // receives "runtime.lastError: message port closed". This is the desired
     // rejection signal — we don't want to confirm which message types exist

@@ -115,6 +115,17 @@ Edit any file, then click **Reload** on Potatofy's card at `chrome://extensions`
 
 Built-in diagnostics: open the popup and click **Run Diagnostics** (visible in dev/unpacked builds only). The suite runs tests covering formatters, settings round-trip, stats math, boost behaviour, and whitelist storage. The full report renders in the popup itself.
 
+Automated tests (Node 20+; not needed to load the extension):
+
+```
+npm install
+npm test                                  # unit tests: service worker against a fake chrome.* API, timer throttle, lib/
+npx playwright install chromium           # once
+npm run test:e2e                          # loads the unpacked extension in real Chromium
+```
+
+CI runs both on every push and pull request (`.github/workflows/ci.yml`).
+
 ---
 
 ## License
