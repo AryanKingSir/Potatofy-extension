@@ -90,6 +90,43 @@ export function scheduleStatsHotPersist() {
   }, 1000);
 }
 
+// ---------- Daily history (options page chart) ----------
+// statsDaily = { 'YYYY-MM-DD' (local date): counters }, last DAILY_DAYS days.
+
+export const DAILY_DAYS = 30;
+
+export function dayKey(d = new Date()) {
+  return d.toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
+}
+
+// Adds `amounts` to today's bucket and drops days older than DAILY_DAYS.
+export function addToDaily(daily, amounts, now = new Date()) {
+  const out = { ...(daily && typeof daily === 'object' ? daily : {}) };
+  const key = dayKey(now);
+  const bucket = { ...(out[key] || {}) };
+  for (const [k, v] of Object.entries(amounts)) {
+    if (k in EMPTY_COUNTERS && Number.isFinite(v) && v > 0) bucket[k] = Math.min((bucket[k] || 0) + v, MAX_COUNTER_VALUE);
+  }
+  out[key] = bucket;
+  const oldest = new Date(now);
+  oldest.setDate(oldest.getDate() - (DAILY_DAYS - 1));
+  const cutoff = dayKey(oldest);
+  for (const k of Object.keys(out)) if (k < cutoff) delete out[k];
+  return out;
+}
+
+// The last DAILY_DAYS days, oldest first, with empty days as {}.
+export function dailySeries(daily, now = new Date()) {
+  const out = [];
+  for (let i = DAILY_DAYS - 1; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - i);
+    const key = dayKey(d);
+    out.push({ day: key, counters: { ...((daily && daily[key]) || {}) } });
+  }
+  return out;
+}
+
 export async function flushStatsHotToLocal() {
   // #6 — same guard as bufferIncrement (QA-03): an alarm-woken flush must not
   // run its own rehydrateStatsHot() concurrently with _wakeReady's, or the
@@ -100,7 +137,7 @@ export async function flushStatsHotToLocal() {
     let any = false;
     for (const k of Object.keys(statsHot)) if (statsHot[k]) { any = true; break; }
     if (!any) return;
-    const { stats } = await chrome.storage.local.get('stats');
+    const { stats, statsDaily } = await chrome.storage.local.get(['stats', 'statsDaily']);
     const now = Date.now();
     const s = stats || {
       session: { ...EMPTY_COUNTERS, since: now },
@@ -146,7 +183,8 @@ export async function flushStatsHotToLocal() {
       return;
     }
     try {
-      await chrome.storage.local.set({ stats: s });
+      // One write, so the totals and the daily history can't disagree.
+      await chrome.storage.local.set({ stats: s, statsDaily: addToDaily(statsDaily, flushed) });
     } catch (e) {
       // 1.1.3 — surface quota-exhaustion failures instead of swallowing.
       console.warn('[Potatofy] stats flush failed:', e && e.message ? e.message : e);
@@ -340,7 +378,8 @@ export async function resetStatsScope(scope) {
   await withLock('stats-flush', async () => {
     const stats = await getStats();
     stats[scope] = { ...EMPTY_COUNTERS, since: Date.now() };
-    await chrome.storage.local.set({ stats });
+    // The daily history is part of the all-time record.
+    await chrome.storage.local.set(scope === 'lifetime' ? { stats, statsDaily: {} } : { stats });
   });
   updateBadge();
 }

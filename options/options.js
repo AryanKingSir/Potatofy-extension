@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS, ALLOWED_THRESHOLDS, ALLOWED_PRESSURE_MB } from '../lib/defaults.js';
-import { normalizeHost } from '../lib/formatters.js';
+import { normalizeHost, formatBytes } from '../lib/formatters.js';
 import { FEATURES, FEATURE_GROUPS, PRESET_INFO } from '../lib/features.js';
 import { applyPreset, detectPreset, PRESET_NAMES } from '../lib/presets.js';
 import { el, showToast, segmented, setSegmentedValue, switchRow, siteRuleEditor, siteRuleChangeCount } from '../lib/ui.js';
@@ -197,6 +197,69 @@ function bindSites() {
   });
 }
 
+// ---------- history ----------
+
+function shortDay(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function dayBlocked(c) {
+  return (c.blockedRequests || 0) + (c.blockedFonts || 0) + (c.thirdPartyScriptsBlocked || 0) +
+    (c.thirdPartyImagesBlocked || 0) + (c.mediaBlocked || 0);
+}
+
+function renderHistory(daily) {
+  const fig = $('history');
+  const max = Math.max(0, ...daily.map(d => d.savings.ramBytes));
+  if (!max) {
+    fig.replaceChildren(el('p', { class: 'section-desc empty', text: 'Nothing recorded yet. Check back after a day of browsing.' }));
+    return;
+  }
+  const tip = el('div', { class: 'history-tip', role: 'presentation', hidden: true });
+  const bars = el('div', { class: 'history-bars' });
+  daily.forEach((d, i) => {
+    const pct = (d.savings.ramBytes / max) * 100;
+    const label = `${i === daily.length - 1 ? 'Today' : shortDay(d.day)}: ~${formatBytes(d.savings.ramBytes)} saved, ${dayBlocked(d.counters).toLocaleString()} requests blocked, ${(d.counters.tabsDiscarded || 0).toLocaleString()} tabs unloaded`;
+    const col = el('div', { class: 'history-col' },
+      el('div', { class: 'history-bar' + (d.savings.ramBytes ? '' : ' empty'), style: `height:${Math.max(pct, d.savings.ramBytes ? 2 : 0)}%` }));
+    col.addEventListener('mouseenter', () => {
+      tip.textContent = label;
+      tip.hidden = false;
+      // Centre over the bar, but keep the whole tooltip inside the plot.
+      const half = tip.offsetWidth / 2;
+      const center = col.offsetLeft + col.offsetWidth / 2;
+      tip.style.left = `${Math.min(Math.max(center, half), bars.offsetWidth - half)}px`;
+    });
+    col.addEventListener('mouseleave', () => { tip.hidden = true; });
+    bars.append(col);
+  });
+  const table = el('table', { class: 'history-table' },
+    el('thead', {}, el('tr', {}, ...['Day', 'Memory saved', 'Requests blocked', 'Tabs unloaded'].map(h => el('th', { scope: 'col', text: h })))),
+    el('tbody', {}, ...daily.slice().reverse().filter(d => d.savings.ramBytes || dayBlocked(d.counters)).map(d =>
+      el('tr', {},
+        el('th', { scope: 'row', text: shortDay(d.day) }),
+        el('td', { class: 'num', text: '~' + formatBytes(d.savings.ramBytes) }),
+        el('td', { class: 'num', text: dayBlocked(d.counters).toLocaleString() }),
+        el('td', { class: 'num', text: (d.counters.tabsDiscarded || 0).toLocaleString() })))));
+  fig.replaceChildren(
+    el('div', { class: 'history-plot' },
+      el('div', { class: 'history-axis' },
+        el('span', { class: 'num', text: '~' + formatBytes(max) }), el('span', { class: 'num', text: '0' })),
+      el('div', { class: 'history-area' }, bars, tip)),
+    el('div', { class: 'history-days' },
+      el('span', { text: shortDay(daily[0].day) }), el('span', { text: 'Today' })),
+    el('details', { class: 'history-details' }, el('summary', { text: 'Show as table' }), table));
+}
+
+let historyTimer = null;
+async function refreshHistory() {
+  try {
+    const reply = await chrome.runtime.sendMessage({ type: 'GET_STATS' });
+    if (reply && Array.isArray(reply.daily)) renderHistory(reply.daily);
+  } catch (e) {}
+}
+
 // ---------- sync ----------
 
 function renderSync() {
@@ -309,9 +372,14 @@ async function init() {
   bindSites();
   bindBackup();
   bindDiagnostics();
+  refreshHistory();
   // Stay in sync with changes made in the popup or another options tab.
   chrome.storage.onChanged.addListener(async (changes, area) => {
-    if (area !== 'local' || !changes.settings) return;
+    if (area !== 'local') return;
+    if (changes.statsDaily && !historyTimer) {
+      historyTimer = setTimeout(() => { historyTimer = null; refreshHistory(); }, 1000);
+    }
+    if (!changes.settings) return;
     await loadSettings();
     render();
   });

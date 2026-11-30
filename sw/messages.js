@@ -10,7 +10,7 @@ import { addTabStats, getTabStats, isCurrentDocument } from './tab-stats.js';
 import { getSettings, saveSettingsLocked, validateSettings } from './settings.js';
 import { getSiteKillers } from './site-killers.js';
 import { withLock, _wakeReady } from './state.js';
-import { statsHot, bufferIncrement, isValidCalibrationData, recordCalibration, computeCalibration, statsRateAllow, calibrationRateAllow, gcsRateAllow, getStats, resetStatsScope } from './stats.js';
+import { statsHot, bufferIncrement, isValidCalibrationData, recordCalibration, computeCalibration, statsRateAllow, calibrationRateAllow, gcsRateAllow, getStats, resetStatsScope, addToDaily, dailySeries } from './stats.js';
 import { setTabDirty } from './tabs.js';
 
 // ---------- Messages ----------
@@ -157,6 +157,7 @@ export function handleMessage(msg, sender, sendResponse) {
         // was open. Overlay the in-memory hot buffer onto the stored totals
         // instead. Under the stats-flush lock so a flush that has already
         // subtracted from statsHot but not yet written can't be read half-done.
+        let daily;
         const stats = await withLock('stats-flush', async () => {
           const st = await getStats();
           for (const scope of ['session', 'lifetime']) {
@@ -164,12 +165,16 @@ export function handleMessage(msg, sender, sendResponse) {
               if (statsHot[k]) st[scope][k] = Math.min((st[scope][k] || 0) + statsHot[k], MAX_COUNTER_VALUE);
             }
           }
+          // Today's bar includes the not-yet-flushed hot buffer too.
+          const { statsDaily } = await chrome.storage.local.get('statsDaily');
+          daily = dailySeries(addToDaily(statsDaily, statsHot));
           return st;
         });
         const cap = await getDeviceCapacityMB();
         const calibration = computeCalibration();
         sendResponse({
           stats,
+          daily: daily.map(d => ({ ...d, savings: computeSavings(d.counters, calibration) })),
           weights: STATS_WEIGHTS,
           deviceCapacityMB: cap,
           calibration: calibration,

@@ -200,6 +200,21 @@ test('options: settings round-trip through a backup file', async () => {
   await page.close();
 });
 
+test('options: the history chart and its table show stored daily stats', async () => {
+  await ext.worker.evaluate(async () => {
+    const d = new Date(); d.setDate(d.getDate() - 2);
+    const { statsDaily } = await chrome.storage.local.get('statsDaily');
+    await chrome.storage.local.set({ statsDaily: { ...(statsDaily || {}), [d.toLocaleDateString('en-CA')]: { blockedRequests: 120, tabsDiscarded: 2 } } });
+  });
+  const page = await ext.context.newPage();
+  await page.goto(optionsUrl());
+  await page.waitForSelector('.history-bars');
+  assert.equal(await page.locator('.history-col').count(), 30);
+  const rows = await page.locator('.history-table tbody tr').allTextContents();
+  assert.ok(rows.some(r => r.includes('120')), rows.join(' | '));
+  await page.close();
+});
+
 test('popup: shows the site, its page counts, and pauses it', async () => {
   const { popup, close } = await popupFor('news2.test', '/tracker.html');
   assert.equal(await popup.textContent('#site-status'), 'Active');
