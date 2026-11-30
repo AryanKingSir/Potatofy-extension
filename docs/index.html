@@ -8,7 +8,7 @@
   <meta name="description" content="A Chrome extension that reclaims memory, GPU, and bandwidth on Raspberry Pi and low-spec hardware. Block trackers, suspend idle tabs, freeze background JavaScript, kill autoplay, block 3rd-party scripts, and more." />
 
   <meta property="og:title" content="Potatofy - Browsing for the underpowered" />
-  <meta property="og:description" content="Reclaims ~784 MB of RAM on a Raspberry Pi 5. 16 features in three presets, picked for your hardware." />
+  <meta property="og:description" content="78% less browser memory in a 10-tab test on an 8 GB MacBook Air. 16 features in three presets, picked for your hardware." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://aryankingsir.github.io/Potatofy-extension/" />
   <meta property="og:image" content="https://aryankingsir.github.io/Potatofy-extension/assets/potato.png" />
@@ -70,66 +70,57 @@
           <img src="assets/icon48.png" alt="" width="32" height="32" class="popup-logo" />
           <div class="popup-title">
             <strong>Potato<em>fy</em></strong>
-            <span>guarding your potato</span>
+            <span>Balanced preset</span>
           </div>
+          <span class="mock-pill mock-pill--mini">Settings</span>
+        </div>
+        <div class="mock-preset">
+          <span>Light</span><span class="on">Balanced</span><span>Max</span>
+        </div>
+        <div class="mock-site">
+          <div class="mock-site-head">
+            <span class="mock-host">theguardian.com</span>
+            <span class="mock-status">Active</span>
+          </div>
+          <p class="mock-counts">On this page: 38 requests blocked, 21 images held back, 2 videos not preloaded.</p>
+          <div class="mock-actions">
+            <span class="mock-pill mock-pill--ghost">Pause on this site</span>
+            <span class="mock-pill mock-pill--primary">Boost <em>this tab</em></span>
+          </div>
+          <p class="mock-site-settings">Settings for this site</p>
         </div>
         <div class="popup-stats">
           <div class="popup-stats-head">
-            <span class="popup-stats-label">
-              <select class="popup-scope-select" aria-label="Stats scope" tabindex="-1">
-                <option>this session</option>
-                <option>all-time</option>
-              </select>
-            </span>
+            <span class="popup-stats-label">Saved this session</span>
             <span class="popup-stats-chip">example</span>
           </div>
           <div class="popup-stat-row">
-            <span>RAM saved</span>
-            <span class="num accent">784 MB</span>
+            <span>Memory</span>
+            <span class="num accent">1.6 GB</span>
           </div>
           <div class="popup-stat-row">
-            <span>Bandwidth saved</span>
-            <span class="num">12.4 MB</span>
+            <span>Data</span>
+            <span class="num">24.8 MB</span>
           </div>
           <div class="popup-stat-row">
-            <span>Time saved</span>
-            <span class="num">~4.2 s</span>
+            <span>Processing time</span>
+            <span class="num">~6.1 s</span>
           </div>
           <div class="popup-stat-row">
             <span>Requests blocked</span>
-            <span class="num">312</span>
+            <span class="num">412</span>
           </div>
           <div class="popup-stat-row">
-            <span>3rd-party scripts</span>
-            <span class="num warn">47</span>
+            <span>Other sites' files blocked</span>
+            <span class="num">0</span>
           </div>
           <div class="popup-stat-row">
-            <span>Tabs discarded</span>
-            <span class="num">7</span>
+            <span>Tabs unloaded</span>
+            <span class="num">9</span>
           </div>
-        </div>
-        <div class="popup-section-label">Standard</div>
-        <div class="popup-toggles">
-          <div class="popup-toggle"><span>Block trackers &amp; ads</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Suspend idle tabs</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Freeze background JS</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Lazy-load images</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Kill heavy animations</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Kill autoplay media</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Strip prefetch hints</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Pause background video</span><span class="sw on"></span></div>
-        </div>
-        <div class="popup-section-label popup-section-label--max">Maximum savings</div>
-        <div class="popup-toggles">
-          <div class="popup-toggle"><span>Block 3rd-party scripts</span><span class="sw"></span></div>
-          <div class="popup-toggle"><span>Block 3rd-party images</span><span class="sw"></span></div>
-          <div class="popup-toggle"><span>Site-specific killers</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Defer video loading</span><span class="sw on"></span></div>
-          <div class="popup-toggle"><span>Low-quality images</span><span class="sw"></span></div>
-        </div>
-        <div class="popup-section-label">Memory pressure</div>
-        <div class="popup-toggles">
-          <div class="popup-toggle"><span>Auto-discard on low RAM</span><span class="sw on"></span></div>
+          <div class="mock-stats-actions">
+            <span class="mock-pill mock-pill--mini">Unload idle tabs now</span>
+          </div>
         </div>
       </div>
     </div>
@@ -138,9 +129,9 @@
 
 <section class="numbers" id="numbers">
   <div class="numbers-wrap">
-    <p class="numbers-label">Peak memory reclaimed</p>
-    <p class="numbers-stat"><span class="minus">-</span>784<span class="unit">MB</span></p>
-    <p class="numbers-context">Measured on a Raspberry Pi 5 with 8 GB RAM, Chromium 148, identical browsing session. Roughly 17% of total peak memory, freed without changing how the web looks to you.</p>
+    <p class="numbers-label">Memory freed with ten tabs open</p>
+    <p class="numbers-stat"><span class="minus">-</span>2,074<span class="unit">MB</span></p>
+    <p class="numbers-context">Ten busy sites open in Chromium on a MacBook Air M1 with 8 GB, left alone for six minutes: 2,648 MB without Potatofy, 574 MB with it. That's 78% less, and the pages you're looking at stay exactly as they were.</p>
   </div>
 </section>
 
@@ -283,39 +274,44 @@
 <section class="compare" aria-labelledby="compare-h">
   <header class="section-head">
     <h2 id="compare-h">Before. After.</h2>
-    <p>Peak memory across the three biggest Chromium processes on a Raspberry Pi 5, same browsing session, same tabs.</p>
+    <p>Memory used by every Chromium process together, with the same ten real sites open, after six minutes idle. MacBook Air M1 (8 GB), Balanced preset, median of three runs each.</p>
   </header>
 
   <div class="bars">
     <div class="bar-group">
       <div class="bar-label">
         <span class="bar-name">Without Potatofy</span>
-        <span class="bar-total num">4,518 MB</span>
+        <span class="bar-total num">2,648 MB</span>
       </div>
-      <div class="bar-track bar-track--full" role="img" aria-label="4,518 megabytes total peak memory without Potatofy">
-        <div class="seg seg-gpu seg--w1860"><span>GPU 1,860</span></div>
-        <div class="seg seg-rend seg--w1178"><span>Renderer 1,178</span></div>
-        <div class="seg seg-brow seg--w608"><span>Browser 608</span></div>
+      <div class="bar-track bar-track--full" role="img" aria-label="2,648 megabytes without Potatofy: pages 2,185, GPU 271, browser 132, other 60">
+        <div class="seg seg-rend seg--w2185"><span>Pages 2,185</span></div>
+        <div class="seg seg-gpu seg--w271"><span>GPU 271</span></div>
+        <div class="seg seg-brow seg--w132"></div>
+        <div class="seg seg-other seg--w60"></div>
       </div>
     </div>
 
     <div class="bar-group">
       <div class="bar-label">
         <span class="bar-name accent">With Potatofy</span>
-        <span class="bar-total num accent">3,734 MB</span>
+        <span class="bar-total num accent">574 MB</span>
       </div>
-      <div class="bar-track bar-track--w83" role="img" aria-label="3,734 megabytes total peak memory with Potatofy">
-        <div class="seg seg-gpu seg--w1181"><span>GPU 1,181</span></div>
-        <div class="seg seg-rend seg--w997"><span>Renderer 997</span></div>
-        <div class="seg seg-brow seg--w532"><span>Browser 532</span></div>
+      <div class="bar-track bar-track--w22" role="img" aria-label="574 megabytes with Potatofy: pages 295, GPU 107, browser 89, other 83">
+        <div class="seg seg-rend seg--w295"><span>Pages 295</span></div>
+        <div class="seg seg-gpu seg--w107"></div>
+        <div class="seg seg-brow seg--w89"></div>
+        <div class="seg seg-other seg--w83"></div>
       </div>
     </div>
 
     <ul class="bars-legend" aria-label="Bar segment legend">
+      <li><span class="dot seg-rend"></span>Pages (renderers)</li>
       <li><span class="dot seg-gpu"></span>GPU process</li>
-      <li><span class="dot seg-rend"></span>Main renderer</li>
       <li><span class="dot seg-brow"></span>Browser</li>
+      <li><span class="dot seg-other"></span>Network, utility and Potatofy's own process</li>
     </ul>
+
+    <p class="bars-note">Right after the pages finished loading, before any tab was unloaded: 2,700 MB without Potatofy, 2,052 MB with it (24% less). Most of the rest comes from unloading the nine tabs you weren't using.</p>
   </div>
 </section>
 
@@ -410,7 +406,7 @@
     </details>
     <details>
       <summary>Can I trust the numbers?</summary>
-      <p>The before/after bar chart comes from a real Pi 5 with Chromium's built-in memory tracing, comparing the same set of tabs with and without the extension. The popup's own savings counter is an estimate based on per-event weights (e.g. 60 MB per tab discarded, 80 KB per blocked request) — not a kernel-level measurement. It is meant to show direction and relative impact, not lab precision.</p>
+      <p>The before/after figures come from the benchmark script in the repo (<code>npm run benchmark</code>). It opens the same ten real sites in Chromium with and without Potatofy, alternating three runs of each, and adds up the memory of every Chromium process as Activity Monitor counts it. Live sites change between loads, but the runs landed within a few percent of each other. The test browser runs headless, where no tab is ever hidden, so background JavaScript freezing and video pausing aren't in these numbers. Run it on your own machine to see yours. The popup's own savings counter is an estimate based on per-event weights (e.g. 60 MB per tab unloaded, 80 KB per blocked request), not a measurement. It shows direction and relative impact, not lab precision.</p>
     </details>
   </div>
 </section>

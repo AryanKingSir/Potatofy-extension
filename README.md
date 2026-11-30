@@ -8,16 +8,17 @@ A Chromium MV3 extension that aggressively trims memory, GPU, and network overhe
 
 ## Why it exists
 
-Measured on a Raspberry Pi 5 (4 cores, 8 GB RAM, Chromium 148, identical browsing session):
+Measured on a MacBook Air M1 (8 GB RAM), Chromium 159: ten busy real sites (news, Reddit, YouTube, Amazon, ESPN and more) opened in one window, then left alone for 6 minutes. Balanced preset; median of 3 runs with and 3 without Potatofy, alternating. Memory is the physical footprint of every Chromium process added together (what Activity Monitor shows).
 
-| Process | Without Potatofy | With Potatofy | Δ |
+| | Without Potatofy | With Potatofy | Δ |
 |---|---:|---:|---:|
-| GPU process | 1,860 MB | 1,181 MB | **−679 MB** |
-| Main renderer | 1,178 MB | 997 MB | −181 MB |
-| Browser | 608 MB | 532 MB | −76 MB |
-| **Total peak** | **4,518 MB** | **3,734 MB** | **−784 MB (−17%)** |
+| **Memory after 6 min idle** | **2,648 MB** | **574 MB** | **−2,074 MB (−78%)** |
+| Memory right after loading | 2,700 MB | 2,052 MB | −649 MB (−24%) |
+| Data downloaded | 49 MB | 28 MB | −20 MB (−41%) |
 
-That gain comes from blocking trackers and ads before they load, suspending tabs you aren't using, and freezing background JavaScript on tabs you can't see.
+Right after loading, the saving comes from blocking trackers and ads and from leaner page loading. After 6 minutes Potatofy had also unloaded 9 of the 10 tabs (all but the one in front), which is where most of the −78% comes from. Potatofy's own process costs about 43 MB. Background JavaScript freezing and video pausing don't show up here: the test browser runs headless, where no tab is ever hidden.
+
+Run the same test on your machine with `npm run benchmark` (see [Dev](#dev)).
 
 ---
 
@@ -111,14 +112,14 @@ Settings sync via `chrome.storage.sync` (opt-in, off by default; turning it off 
 | `alarms` | Periodic checks for idle-tab suspension (1 min), memory pressure (1 min), stats flush (1 min), and DNR polling (1 min). |
 | `contentSettings` | Per-site JavaScript and image blocking (*Block JavaScript* / *Block images* in a site's settings). No other content setting is touched. |
 | `declarativeNetRequest` | Static block rules (trackers, ads, font CDNs), first-party CDN allow rules, redirects of Google Tag Manager / Analytics to bundled no-op stand-ins (`surrogates/`, exposed as `web_accessible_resources` so the redirect can load them), and dynamic per-site rules (paused sites and per-site feature overrides, matched on the tab's top-level site). All rules ship in the extension — no remote fetch. |
-| `declarativeNetRequestFeedback` | Polls `getMatchedRules()` once per minute to count blocked requests for popup statistics. Only rule IDs and timestamps are read — no request URLs or page content. |
+| `declarativeNetRequestFeedback` | Polls `getMatchedRules()` at most once per minute to count blocked requests for the popup's statistics, in total and per tab. Only rule IDs, tab IDs and timestamps are read — no request URLs or page content. |
 | `system.memory` | Reads free RAM every 1 min for the memory-pressure auto-discard path. Not stored or transmitted. |
 | `windows` | Iterates open windows when discarding idle tabs to correctly skip the active tab in each window. |
-| `host_permissions: <all_urls>` | Required for (1) declarative blocking rules that must apply to all domains, and (2) the MAIN-world content script that overrides `window.setTimeout` / `window.requestAnimationFrame` to freeze background timers. |
+| `host_permissions: <all_urls>` | Required for (1) declarative blocking rules that must apply to all domains, and (2) the content scripts: `content-script.js` (lazy images, autoplay, prefetch, video, site killers) and the MAIN-world `main-throttle.js` that batches timers on hidden tabs. |
 
 ### Why MAIN world?
 
-The content script runs in `"world": "MAIN"` because it must override `window.setTimeout` and `window.requestAnimationFrame`. These are native browser globals on the page's own JavaScript context — an isolated-world content script cannot write to them. The script does not read page content, does not extract data, and does not communicate with page scripts. It only wraps two timer functions to suppress callbacks when `document.visibilityState === 'hidden'`, then restores the originals when the tab becomes visible again.
+Most of the page work runs in `content-script.js`, in Chrome's isolated world. Only `main-throttle.js` runs in `"world": "MAIN"`, because it has to replace the page's own timer functions: `setTimeout`, `setInterval`, `requestAnimationFrame` and `requestIdleCallback` (plus their cancel functions). An isolated-world script can't write to the page's globals. It doesn't read page content or extract data. Its only message is an on/off signal from Potatofy's own content script. While the tab is hidden it holds back the page's timer callbacks and runs the due ones once a minute; when the tab is visible again everything runs normally.
 
 ---
 
@@ -138,6 +139,15 @@ npm run test:e2e                          # loads the unpacked extension in real
 ```
 
 CI runs both on every push and pull request (`.github/workflows/ci.yml`).
+
+Memory benchmark (the numbers at the top of this file):
+
+```
+npm run benchmark                         # 3 runs with and without Potatofy, 6 min idle each (~45 min)
+npm run benchmark -- --runs 1 --idle 0    # quick check that it works
+```
+
+It loads the same real sites in Chromium with and without the extension and writes `summary.md` and `results.json` to `benchmark-results/`. Keep the machine idle while it runs. Options are listed at the top of `scripts/benchmark.mjs`.
 
 ---
 

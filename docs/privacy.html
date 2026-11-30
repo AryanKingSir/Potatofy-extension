@@ -89,12 +89,12 @@
       <li><code>tabs</code> — reads tab URLs and active/audible/pinned state to decide which tabs to suspend. No page content is accessed.</li>
       <li><code>storage</code> — reads and writes your settings and stats counters as described above.</li>
       <li><code>alarms</code> — sets recurring timers for idle checks and stats flushes. No data is involved.</li>
-      <li><code>contentSettings</code> — writes per-site JavaScript and image blocking settings when you use "Kill JS here" or "Kill images here". Only the specific domain you request is affected.</li>
+      <li><code>contentSettings</code> — writes per-site JavaScript and image blocking settings when you switch on <em>Block JavaScript</em> or <em>Block images</em> in a site's settings. Only that site is affected.</li>
       <li><code>declarativeNetRequest</code> — applies static and dynamic network blocking rules, and redirects Google Tag Manager / Analytics script requests to the bundled no-op stand-ins (which is why those two small files are web-accessible). No request content or URLs are read by the extension; the browser engine handles matching internally.</li>
-      <li><code>declarativeNetRequestFeedback</code> — polls <code>getMatchedRules()</code> once per minute to count how many rules fired. Only rule IDs and timestamps are returned — no request URLs, no page content.</li>
+      <li><code>declarativeNetRequestFeedback</code> — polls <code>getMatchedRules()</code> at most once per minute to count how many rules fired, in total and per tab (for the popup's "On this page" line). Only rule IDs, tab IDs and timestamps are returned — no request URLs, no page content.</li>
       <li><code>system.memory</code> — reads the device's total and available RAM. The total capacity is cached in <code>chrome.storage.session</code> (cleared when the browser closes) to avoid repeated system calls; free RAM readings are transient and never stored.</li>
       <li><code>windows</code> — iterates open browser windows to find the active tab in each window before discarding idle ones.</li>
-      <li><code>host_permissions: &lt;all_urls&gt;</code> — required for blocking rules to apply to any domain, and for the content script to run on every page to freeze background timers.</li>
+      <li><code>host_permissions: &lt;all_urls&gt;</code> — required for blocking rules to apply to any domain, and for the content scripts to run on every page (lazy images, autoplay and video handling, and freezing background timers).</li>
     </ul>
 
     <h2>Children's privacy</h2>
