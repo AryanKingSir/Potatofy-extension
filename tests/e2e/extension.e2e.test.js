@@ -143,6 +143,9 @@ async function popupFor(host, path = '/blank.html') {
   await popup.goto(ext.popupUrl);
   await popup.evaluate(() => chrome.storage.local.set({ privacyAccepted: true }));
   await popup.reload();
+  // Wait for the first render: the popup starts listening for tab switches in
+  // the same step, so a switch made earlier would be missed (seen on CI).
+  await popup.waitForFunction(() => document.getElementById('current-hostname').textContent !== '—');
   await popup.evaluate(async (url) => {
     const [t] = await chrome.tabs.query({ url: url + '*' });
     await chrome.tabs.update(t.id, { active: true });
