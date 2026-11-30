@@ -324,8 +324,8 @@
     "priority": 60,
     "action": { "type": "allow" },
     "condition": {
-      "initiatorDomains": ["espn.com"],
-      "requestDomains": ["espncdn.com"],
+      "initiatorDomains": ["espn.com", "espn.in", "espn.co.uk", "espn.com.au", "espn.com.br", "espn.com.mx", "espncricinfo.com"],
+      "requestDomains": ["espncdn.com", "espnmedia-cdn.akamaized.net", "espn.com"],
       "resourceTypes": ["script", "image", "media"]
     }
   },
