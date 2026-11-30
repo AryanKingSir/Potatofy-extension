@@ -44,7 +44,7 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "${STAGE}"' EXIT
 OUTDIR="$(pwd)"
 
-cp -R "${MANIFEST}" content-script.js main-throttle.js service-worker.js icons popup lib rules surrogates "${STAGE}/"
+cp -R "${MANIFEST}" content-script.js main-throttle.js service-worker.js sw icons popup lib rules surrogates "${STAGE}/"
 python3 -c "
 with open('${STAGE}/popup/popup.html') as f:
     lines = f.readlines()
@@ -57,6 +57,7 @@ with open('${STAGE}/popup/popup.html', 'w') as f:
   content-script.js \
   main-throttle.js \
   service-worker.js \
+  sw/ \
   icons/ \
   popup/ \
   lib/ \
