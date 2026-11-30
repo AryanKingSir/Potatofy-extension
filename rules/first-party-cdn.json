@@ -325,7 +325,7 @@
     "action": { "type": "allow" },
     "condition": {
       "initiatorDomains": ["espn.com", "espn.in", "espn.co.uk", "espn.com.au", "espn.com.br", "espn.com.mx", "espncricinfo.com"],
-      "requestDomains": ["espncdn.com", "espnmedia-cdn.akamaized.net", "espn.com"],
+      "requestDomains": ["espncdn.com", "espnmedia-cdn.akamaized.net", "secure.espn.com"],
       "resourceTypes": ["script", "image", "media"]
     }
   },
