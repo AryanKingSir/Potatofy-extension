@@ -45,4 +45,5 @@ bugs.md
 .cache/
 test-results/
 playwright-report/
+benchmark-results/
 .playwright-mcp/

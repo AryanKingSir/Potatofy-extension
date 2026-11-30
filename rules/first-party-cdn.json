@@ -318,5 +318,60 @@
       "requestDomains": ["steamstatic.com"],
       "resourceTypes": ["script", "image", "media"]
     }
+  },
+  {
+    "id": 33,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "initiatorDomains": ["espn.com"],
+      "requestDomains": ["espncdn.com"],
+      "resourceTypes": ["script", "image", "media"]
+    }
+  },
+  {
+    "id": 34,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "requestDomains": ["ajax.googleapis.com", "code.jquery.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "unpkg.com", "ajax.aspnetcdn.com"],
+      "resourceTypes": ["script"]
+    }
+  },
+  {
+    "id": 35,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "requestDomains": ["awswaf.com", "challenges.cloudflare.com", "hcaptcha.com", "recaptcha.net", "arkoselabs.com"],
+      "resourceTypes": ["script", "image"]
+    }
+  },
+  {
+    "id": 36,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "||google.com/recaptcha/",
+      "resourceTypes": ["script", "image"]
+    }
+  },
+  {
+    "id": 37,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "||gstatic.com/recaptcha/",
+      "resourceTypes": ["script", "image"]
+    }
+  },
+  {
+    "id": 38,
+    "priority": 60,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "||accounts.google.com/gsi/",
+      "resourceTypes": ["script"]
+    }
   }
 ]
