@@ -255,7 +255,10 @@ test('a background (hidden) tab has its interval paused', async (t) => {
   const other = await otherPage;
   const hidden = await waitFor(() => page.evaluate(() => document.visibilityState === 'hidden'), 3000);
   if (!hidden) {
-    t.skip('this Chromium build keeps background tabs visible; covered by tests/unit/main-throttle.test.js');
+    // Playwright keeps every page it controls 'visible' (focus emulation), so
+    // this can't run under it; the throttle logic is covered by
+    // tests/unit/main-throttle.test.js. Kept for manual runs in other drivers.
+    t.skip('Playwright reports every page as visible; covered by tests/unit/main-throttle.test.js');
     await other.close(); await page.close();
     return;
   }

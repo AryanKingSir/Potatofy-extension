@@ -22,9 +22,5 @@ jobs:
         run: npm test
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      # Headed under xvfb: real window focus/visibility, so the hidden-tab
-      # throttle test runs instead of skipping as it does in headless mode.
       - name: End-to-end tests
-        run: xvfb-run --auto-servernum npm run test:e2e
-        env:
-          HEADED: '1'
+        run: npm run test:e2e
